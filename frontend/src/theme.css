@@ -32,12 +32,12 @@ html[data-theme="light"] {
   --profit: #4D7C0F;
   --loss: #DC2626;
   --amber: #D97706;
-  --hero-bg: #D9B88F;
-  --hero-text: #1E1710;
-  --hero-dim: #5C4835;
-  --hero-lime: #2F5E14;
-  --hero-box: rgba(30, 23, 16, 0.08);
-  --hero-track: rgba(30, 23, 16, 0.16);
+  --hero-bg: #F5E8D5;
+  --hero-text: #1F1812;
+  --hero-dim: #6E5A47;
+  --hero-lime: #2F6B12;
+  --hero-box: rgba(31, 24, 18, 0.06);
+  --hero-track: rgba(31, 24, 18, 0.14);
   --radius: 16px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface2);
