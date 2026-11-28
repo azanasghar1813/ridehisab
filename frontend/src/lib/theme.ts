@@ -25,7 +25,7 @@ export function applyTheme(mode: ThemeMode): void {
   document.documentElement.dataset.theme = resolved;
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) {
-    meta.content = resolved === "light" ? "#2C1E16" : "#060807";
+    meta.content = resolved === "light" ? "#382314" : "#060807";
   }
 }
 

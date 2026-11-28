@@ -17,25 +17,25 @@
   --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
 }
 
-/* Warm Cream & Espresso Light Theme */
+/* Warm Cream, Sand, Cocoa, Espresso & Copper Light Theme */
 :root,
 html[data-theme="light"] {
   color-scheme: light;
-  --bg: #F3ECE1;
-  --surface: #FAF6F0;
-  --surface2: #EAE0D2;
-  --text: #2B1E16;
-  --dim: #7A685B;
-  --border: #DFD3C3;
-  --accent: #3B281D;
-  --accent-strong: #2B1E16;
+  --bg: #F5E8D5;
+  --surface: #FCF6EC;
+  --surface2: #EAD3B4;
+  --text: #382314;
+  --dim: #754B2B;
+  --border: #D9B88F;
+  --accent: #382314;
+  --accent-strong: #382314;
   --profit: #3F6E27;
   --loss: #C93B2B;
-  --amber: #B86B24;
-  --hero-bg: #2C1E16;
-  --hero-text: #FAF6F0;
-  --hero-dim: #C9B9A8;
-  --hero-lime: #D4E89E;
+  --amber: #A66B3F;
+  --hero-bg: #382314;
+  --hero-text: #F5E8D5;
+  --hero-dim: #D9B88F;
+  --hero-lime: #D9E8A3;
   --radius: 16px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface2);
