@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Ride, Settings } from "../api";
 import { calcRide, fmt, fmtSigned, verdict } from "../lib/calc";
+import { isTempId } from "../lib/offlineSync";
 
 export function RideCard({
   ride,
@@ -32,6 +33,11 @@ export function RideCard({
             >
               {v.label}
             </span>
+            {isTempId(ride.id) && (
+              <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                ⏳ Pending sync
+              </span>
+            )}
           </p>
           <p className="tnum mt-0.5 text-sm text-[var(--dim)]">
             Fare {fmt(ride.fare)} · {ride.trip_km} km ride

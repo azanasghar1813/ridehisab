@@ -1,44 +1,21 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Expense, type GetAllResponse, type Ride, type Settings } from "./api";
+import { type Expense, type GetAllResponse, type Ride, type Settings } from "./api";
 import { RideCard } from "./components/RideCard";
 import { calcRide, fmt, fmtSigned, monthKey, prettyDate, todayStr, verdict } from "./lib/calc";
+import {
+  DEFAULT_DATA,
+  fetchAllWithOfflineFallback,
+  isTempId,
+  offlineApi,
+  readCachedData,
+  readOutbox,
+  syncOutbox,
+} from "./lib/offlineSync";
 
 const AnalysisTab = lazy(() => import("./components/AnalysisTab").then((m) => ({ default: m.AnalysisTab })));
 
 type Data = GetAllResponse;
-
-const CACHE_KEY = "ridehisab_cache_v1";
-const DEFAULT_DATA: Data = {
-  rides: [],
-  expenses: [],
-  settings: {
-    petrol_price: 314,
-    bike_avg: 50,
-    commission_pct: 12,
-    monthly_target: 45000,
-    oil_change_km: 1000,
-    last_oil_change_km: 0,
-  },
-};
-
-function readCachedData(): Data {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return DEFAULT_DATA;
-    const parsed = JSON.parse(raw) as Partial<Data>;
-    if (!parsed || !Array.isArray(parsed.rides) || !Array.isArray(parsed.expenses) || !parsed.settings) {
-      return DEFAULT_DATA;
-    }
-    return {
-      rides: parsed.rides,
-      expenses: parsed.expenses,
-      settings: { ...DEFAULT_DATA.settings, ...parsed.settings },
-    };
-  } catch {
-    return DEFAULT_DATA;
-  }
-}
 
 const CATEGORIES = ["Petrol (Extra)", "Oil Change", "Maintenance", "Mobile Load", "Food / Tea", "Other"];
 
@@ -54,25 +31,80 @@ export function App() {
   const [showChecker, setShowChecker] = useState(false);
   const [editingRide, setEditingRide] = useState<Ride | null>(null);
   const [editingExp, setEditingExp] = useState<Expense | null>(null);
+  const [online, setOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
+  const [pendingCount, setPendingCount] = useState(() => readOutbox().length);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   const q = useQuery({
     queryKey: ["all"],
-    queryFn: async () => {
-      const res = await api.getAll({});
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(res));
-      } catch {
-        // Ignore storage quota errors
-      }
-      return res;
-    },
+    queryFn: fetchAllWithOfflineFallback,
     initialData: readCachedData,
     initialDataUpdatedAt: 0,
   });
 
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["all"] });
-  const delRide = useMutation({ mutationFn: async (id: string) => await api.deleteRide({ id }), onSuccess: invalidate });
-  const delExp = useMutation({ mutationFn: async (id: string) => await api.deleteExpense({ id }), onSuccess: invalidate });
+  const refreshLocalAndServer = () => {
+    qc.setQueryData(["all"], readCachedData());
+    setPendingCount(readOutbox().length);
+    if (navigator.onLine) {
+      qc.invalidateQueries({ queryKey: ["all"] });
+    }
+  };
+
+  const runSync = async () => {
+    if (!navigator.onLine || readOutbox().length === 0) {
+      setPendingCount(readOutbox().length);
+      return;
+    }
+    setIsSyncing(true);
+    try {
+      const res = await syncOutbox();
+      setPendingCount(res.remaining);
+      if (res.synced > 0) {
+        await qc.invalidateQueries({ queryKey: ["all"] });
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    const onOnline = () => {
+      setOnline(true);
+      void runSync();
+    };
+    const onOffline = () => {
+      setOnline(false);
+      setPendingCount(readOutbox().length);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void runSync();
+      }
+    };
+
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    document.addEventListener("visibilitychange", onVisible);
+
+    // Initial sync attempt + periodic retry every 20s when pending items exist
+    void runSync();
+    const timer = window.setInterval(() => {
+      if (navigator.onLine && readOutbox().length > 0) {
+        void runSync();
+      }
+    }, 20_000);
+
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const invalidate = refreshLocalAndServer;
+  const delRide = useMutation({ mutationFn: async (id: string) => await offlineApi.deleteRide(id), onSuccess: invalidate });
+  const delExp = useMutation({ mutationFn: async (id: string) => await offlineApi.deleteExpense(id), onSuccess: invalidate });
 
   const data = q.data ?? DEFAULT_DATA;
   const s = data.settings;
@@ -120,6 +152,34 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pb-28 pt-safe">
+      {(!online || pendingCount > 0 || isSyncing) && (
+        <div className="mx-auto max-w-2xl px-4 pt-3">
+          <div
+            className={`flex items-center justify-between rounded-2xl px-3.5 py-2 text-xs font-bold ${
+              !online
+                ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                : "bg-lime-100 text-lime-900 dark:bg-lime-950 dark:text-lime-200"
+            }`}
+            role="status"
+          >
+            <span>
+              {!online
+                ? `📡 Offline Mode — Saved on phone${pendingCount > 0 ? ` (${pendingCount} pending)` : ""}`
+                : isSyncing
+                  ? `🔄 Syncing ${pendingCount} change${pendingCount === 1 ? "" : "s"}…`
+                  : `⏳ ${pendingCount} change${pendingCount === 1 ? "" : "s"} waiting to sync`}
+            </span>
+            {online && pendingCount > 0 && !isSyncing && (
+              <button
+                onClick={() => void runSync()}
+                className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-extrabold text-white"
+              >
+                Sync Now
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {tab === "hisab" && (
         <main className="mx-auto max-w-2xl px-4 pt-4">
           {/* HERO */}
@@ -448,7 +508,7 @@ function QuickChecker({
 
   const mut = useMutation({
     mutationFn: async () =>
-      await api.addRide({
+      await offlineApi.addRide({
         ride_date: todayStr(),
         fare: Number(fare),
         trip_km: Number(tripKm),
@@ -510,7 +570,14 @@ function ExpenseRow({ e, onEdit, onDelete }: { e: Expense; onEdit: () => void; o
   return (
     <div className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--surface)] p-3.5 shadow-sm">
       <div className="min-w-0 flex-1">
-        <p className="font-bold">{e.category}</p>
+        <p className="font-bold">
+          {e.category}
+          {isTempId(e.id) && (
+            <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+              ⏳ Pending
+            </span>
+          )}
+        </p>
         <p className="truncate text-[13px] text-[var(--dim)]">
           {prettyDate(e.expense_date)}
           {e.note ? ` · ${e.note}` : ""}
@@ -621,7 +688,7 @@ function RideForm({
         duration_min: Number(mins) || 0,
         note: note.trim(),
       };
-      return editing ? await api.updateRide({ id: editing.id, ...payload }) : await api.addRide(payload);
+      return editing ? await offlineApi.updateRide({ id: editing.id, ...payload }) : await offlineApi.addRide(payload);
     },
     onSuccess: onSaved,
     onError: (e: Error) => setErr(e.message),
@@ -707,7 +774,7 @@ function ExpenseForm({ editing, onClose, onSaved }: { editing: Expense | null; o
   const mut = useMutation({
     mutationFn: async () => {
       const payload = { expense_date: date, category: cat, amount: Number(amount), note: note.trim() };
-      return editing ? await api.updateExpense({ id: editing.id, ...payload }) : await api.addExpense(payload);
+      return editing ? await offlineApi.updateExpense({ id: editing.id, ...payload }) : await offlineApi.addExpense(payload);
     },
     onSuccess: onSaved,
     onError: (e: Error) => setErr(e.message),
@@ -930,7 +997,7 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
   const fuelPerKm = Number(avg) > 0 ? Number(petrol) / Number(avg) : 0;
   const mut = useMutation({
     mutationFn: async (overrideLastOil?: number) =>
-      await api.updateSettings({
+      await offlineApi.updateSettings({
         petrol_price: Number(petrol),
         bike_avg: Number(avg),
         commission_pct: Number(comm),
