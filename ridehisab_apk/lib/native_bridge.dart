@@ -66,8 +66,36 @@ class NativeBridge {
     await _method.invokeMethod('setOverlayEnabled', {'enabled': enabled});
   }
 
-  static Future<void> showTestOverlay() async {
-    await _method.invokeMethod('showTestOverlay');
+  static Future<void> showQuickPanel() async {
+    await _method.invokeMethod('showQuickPanel');
+  }
+
+  static Future<List<({int startAt, int endAt})>> consumePendingShifts() async {
+    try {
+      final raw = await _method.invokeMethod<String>('consumePendingShifts') ?? '[]';
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list.map((e) {
+        final m = Map<String, dynamic>.from(e as Map);
+        return (startAt: (m['start_at'] as num).toInt(), endAt: (m['end_at'] as num).toInt());
+      }).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<int?> getNativeShiftStart() async {
+    try {
+      final v = await _method.invokeMethod<int?>('getNativeShiftStart');
+      return v;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> setNativeShiftStart(int? ts) async {
+    try {
+      await _method.invokeMethod('setNativeShiftStart', {'startAt': ts});
+    } catch (_) {}
   }
 
   static Future<void> hideOverlay() async {

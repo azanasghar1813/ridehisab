@@ -281,7 +281,7 @@ class HomeTab extends StatelessWidget {
                   Expanded(
                     child: OutlinedButton.icon(
                       icon: Icon(Icons.layers_outlined, size: 16, color: c.text),
-                      label: Text('Test Overlay', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.text)),
+                      label: Text('Quick Panel', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.text)),
                       style: OutlinedButton.styleFrom(side: BorderSide(color: c.border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                       onPressed: onTestOverlay,
                     ),

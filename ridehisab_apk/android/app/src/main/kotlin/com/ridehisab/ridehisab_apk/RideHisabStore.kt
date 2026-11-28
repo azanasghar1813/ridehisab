@@ -36,6 +36,8 @@ object RideHisabStore {
     private const val KEY_COMM = "commission_pct"
     private const val KEY_OVERLAY_ENABLED = "overlay_enabled"
     private const val KEY_PENDING_RIDES = "pending_saved_rides"
+    private const val KEY_ACTIVE_SHIFT = "active_shift_start"
+    private const val KEY_PENDING_SHIFTS = "pending_saved_shifts"
 
     fun setRates(context: Context, petrolPrice: Int, bikeAvg: Double, commissionPct: Double) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -116,6 +118,38 @@ object RideHisabStore {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_PENDING_RIDES, "[]") ?: "[]"
         prefs.edit().remove(KEY_PENDING_RIDES).apply()
+        return raw
+    }
+
+    fun getActiveShiftStart(context: Context): Long? {
+        val v = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_ACTIVE_SHIFT, 0L)
+        return if (v > 0L) v else null
+    }
+
+    fun setActiveShiftStart(context: Context, startAt: Long?) {
+        val ed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (startAt == null) ed.remove(KEY_ACTIVE_SHIFT) else ed.putLong(KEY_ACTIVE_SHIFT, startAt)
+        ed.apply()
+    }
+
+    fun enqueueCompletedShift(context: Context, startAt: Long, endAt: Long) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val arr = try {
+            JSONArray(prefs.getString(KEY_PENDING_SHIFTS, "[]"))
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        arr.put(JSONObject().apply {
+            put("start_at", startAt)
+            put("end_at", endAt)
+        })
+        prefs.edit().putString(KEY_PENDING_SHIFTS, arr.toString()).apply()
+    }
+
+    fun consumePendingShifts(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_PENDING_SHIFTS, "[]") ?: "[]"
+        prefs.edit().remove(KEY_PENDING_SHIFTS).apply()
         return raw
     }
 }

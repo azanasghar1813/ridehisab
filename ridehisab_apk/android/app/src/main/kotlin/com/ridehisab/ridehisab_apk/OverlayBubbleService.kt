@@ -24,6 +24,8 @@ class OverlayBubbleService : Service() {
 
     companion object {
         const val ACTION_SHOW_OFFERS = "com.ridehisab.SHOW_OFFERS"
+        const val ACTION_SHOW_PANEL = "com.ridehisab.SHOW_PANEL"
+        const val ACTION_TOGGLE_PANEL = "com.ridehisab.TOGGLE_PANEL"
         const val ACTION_HIDE = "com.ridehisab.HIDE_OVERLAY"
         const val EXTRA_OFFERS_JSON = "offers_json"
 
@@ -34,6 +36,22 @@ class OverlayBubbleService : Service() {
             val intent = Intent(context, OverlayBubbleService::class.java).apply {
                 action = ACTION_SHOW_OFFERS
                 putExtra(EXTRA_OFFERS_JSON, arr.toString())
+            }
+            context.startService(intent)
+        }
+
+        fun showQuickPanel(context: Context) {
+            if (!Settings.canDrawOverlays(context)) return
+            val intent = Intent(context, OverlayBubbleService::class.java).apply {
+                action = ACTION_SHOW_PANEL
+            }
+            context.startService(intent)
+        }
+
+        fun togglePanel(context: Context) {
+            if (!Settings.canDrawOverlays(context)) return
+            val intent = Intent(context, OverlayBubbleService::class.java).apply {
+                action = ACTION_TOGGLE_PANEL
             }
             context.startService(intent)
         }
@@ -65,12 +83,23 @@ class OverlayBubbleService : Service() {
                 removeOverlay()
                 stopSelf()
             }
+            ACTION_SHOW_PANEL -> {
+                minimized = false
+                if (Settings.canDrawOverlays(this)) renderOverlay()
+            }
+            ACTION_TOGGLE_PANEL -> {
+                if (rootView == null) {
+                    minimized = false
+                    if (Settings.canDrawOverlays(this)) renderOverlay()
+                } else {
+                    minimized = !minimized
+                    renderOverlay()
+                }
+            }
             ACTION_SHOW_OFFERS -> {
                 val jsonStr = intent.getStringExtra(EXTRA_OFFERS_JSON) ?: "[]"
                 currentOffers = parseOffersJson(jsonStr)
-                if (currentOffers.isNotEmpty() && Settings.canDrawOverlays(this)) {
-                    renderOverlay()
-                }
+                if (Settings.canDrawOverlays(this)) renderOverlay()
             }
         }
         return START_NOT_STICKY
@@ -124,6 +153,7 @@ class OverlayBubbleService : Service() {
         var touchX = 0f
         var touchY = 0f
         var moved = false
+        val slop = dp(10)
 
         view.setOnTouchListener { _, event ->
             val lp = layoutParams ?: return@setOnTouchListener false
@@ -139,8 +169,8 @@ class OverlayBubbleService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - touchX).roundToInt()
                     val dy = (event.rawY - touchY).roundToInt()
-                    if (abs(dx) > 8 || abs(dy) > 8) moved = true
-                    lp.x = initialX + dx
+                    if (abs(dx) > slop || abs(dy) > slop) moved = true
+                    lp.x = initialX - dx
                     lp.y = initialY + dy
                     windowManager?.updateViewLayout(rootView, lp)
                     true
@@ -162,6 +192,15 @@ class OverlayBubbleService : Service() {
             }
         }
         rootView = null
+    }
+
+    private fun launchApp(actionExtra: String? = null) {
+        val launch = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (actionExtra != null) putExtra("quick_action", actionExtra)
+        }
+        if (launch != null) startActivity(launch)
+        if (actionExtra != null) MainActivity.notifyQuickAction(actionExtra)
     }
 
     private fun renderOverlay() {
@@ -194,19 +233,23 @@ class OverlayBubbleService : Service() {
         container.removeAllViews()
 
         val sorted = currentOffers.sortedByDescending { it.netProfit }
-        val best = sorted.firstOrNull() ?: return
+        val best = sorted.firstOrNull()
 
         if (minimized) {
             val pill = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(8), dp(12), dp(8))
-                background = roundedBg(if (best.isGood) "#101613" else "#7F1D1D", 24, "#D9B88F")
+                background = roundedBg(if (best == null || best.isGood) "#101613" else "#7F1D1D", 24, "#D9B88F")
             }
             val gpsTag = if (GpsTrackingService.isTracking) " · GPS" else ""
             val txt = TextView(this).apply {
-                text = "RH ${if (best.netProfit >= 0) "+" else "-"}Rs ${abs(best.netProfit.roundToInt())}$gpsTag"
-                setTextColor(Color.parseColor(if (best.isGood) "#B6F09C" else "#FCA5A5"))
+                text = if (best != null) {
+                    "RH ${if (best.netProfit >= 0) "+" else "-"}Rs ${abs(best.netProfit.roundToInt())}$gpsTag"
+                } else {
+                    "RideHisab$gpsTag"
+                }
+                setTextColor(Color.parseColor(if (best == null || best.isGood) "#B6F09C" else "#FCA5A5"))
                 textSize = 13f
                 setTypeface(null, Typeface.BOLD)
             }
@@ -232,7 +275,7 @@ class OverlayBubbleService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
-            text = "RideHisab Live"
+            text = "RideHisab Quick Panel"
             setTextColor(Color.parseColor("#F5E8D5"))
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
@@ -264,23 +307,23 @@ class OverlayBubbleService : Service() {
         attachDrag(header)
         card.addView(header)
 
-        // Quick Actions Bar inside Floating Sidepanel
-        val quickRow = LinearLayout(this).apply {
+        // Row 1 Quick Actions: GPS + Shift
+        val quickRow1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(dp(244), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(6)
+            layoutParams = LinearLayout.LayoutParams(dp(248), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
             }
         }
 
         val gpsActive = GpsTrackingService.isTracking
         val gpsBtn = TextView(this).apply {
             val kmStr = String.format("%.1f", GpsTrackingService.totalMeters / 1000.0)
-            text = if (gpsActive) "■ Stop (${kmStr}km)" else "▶ Start GPS"
+            text = if (gpsActive) "■ GPS (${kmStr}km)" else "▶ Start GPS"
             setTextColor(Color.WHITE)
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(8), dp(7), dp(8), dp(7))
             background = roundedBg(if (gpsActive) "#DC2626" else "#3F6212", 10)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 rightMargin = dp(5)
@@ -295,80 +338,126 @@ class OverlayBubbleService : Service() {
             }
         }
 
-        val openAppBtn = TextView(this).apply {
-            text = "+ Open App"
-            setTextColor(Color.parseColor("#1F1812"))
+        val shiftStart = RideHisabStore.getActiveShiftStart(this)
+        val shiftBtn = TextView(this).apply {
+            text = if (shiftStart != null) "■ End Shift" else "▶ Start Shift"
+            setTextColor(Color.WHITE)
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(6), dp(8), dp(6))
-            background = roundedBg("#F5E8D5", 10)
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            background = roundedBg(if (shiftStart != null) "#B45309" else "#1F2922", 10, "#4B5563")
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
-                val launch = packageManager.getLaunchIntentForPackage(packageName)?.apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                val cur = RideHisabStore.getActiveShiftStart(this@OverlayBubbleService)
+                if (cur != null) {
+                    RideHisabStore.enqueueCompletedShift(this@OverlayBubbleService, cur, System.currentTimeMillis())
+                    RideHisabStore.setActiveShiftStart(this@OverlayBubbleService, null)
+                } else {
+                    RideHisabStore.setActiveShiftStart(this@OverlayBubbleService, System.currentTimeMillis())
                 }
-                if (launch != null) startActivity(launch)
+                MainActivity.notifyShiftUpdated()
+                renderOverlay()
             }
         }
 
-        quickRow.addView(gpsBtn)
-        quickRow.addView(openAppBtn)
-        card.addView(quickRow)
+        quickRow1.addView(gpsBtn)
+        quickRow1.addView(shiftBtn)
+        card.addView(quickRow1)
 
-        // Show up to 3 detected offers with profit & 1-tap Save
-        sorted.take(3).forEachIndexed { idx, offer ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                background = roundedBg(if (idx == 0) "#1F2922" else "#171E1A", 12, if (idx == 0 && offer.isGood) "#65A30D" else null)
-                layoutParams = LinearLayout.LayoutParams(dp(244), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(6)
-                }
+        // Row 2 Quick Actions: + Ride, Check, Open App
+        val quickRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(dp(248), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(6)
             }
+        }
 
-            val topRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-
-            val profitTxt = TextView(this).apply {
-                val sign = if (offer.netProfit < 0) "−" else "+"
-                text = "${sign}Rs ${abs(offer.netProfit.roundToInt())}  (${offer.verdict})"
-                setTextColor(Color.parseColor(if (offer.isGood) "#B6F09C" else "#F87171"))
-                textSize = 14f
-                setTypeface(null, Typeface.BOLD)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-
-            val saveBtn = TextView(this).apply {
-                text = "Save"
-                setTextColor(Color.WHITE)
+        fun quickChip(label: String, bgHex: String, textHex: String, action: String?, marginRight: Int = 0): TextView =
+            TextView(this).apply {
+                text = label
+                setTextColor(Color.parseColor(textHex))
                 textSize = 11f
                 setTypeface(null, Typeface.BOLD)
-                setPadding(dp(9), dp(4), dp(9), dp(4))
-                background = roundedBg("#65A30D", 8)
-                setOnClickListener { v ->
-                    RideHisabStore.enqueueSavedOffer(this@OverlayBubbleService, offer)
-                    (v as TextView).text = "Saved ✓"
-                    v.background = roundedBg("#3F6212", 8)
-                    MainActivity.notifyOverlayRideSaved(offer)
+                gravity = Gravity.CENTER
+                setPadding(dp(6), dp(7), dp(6), dp(7))
+                background = roundedBg(bgHex, 10)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (marginRight > 0) rightMargin = dp(marginRight)
+                }
+                setOnClickListener { launchApp(action) }
+            }
+
+        quickRow2.addView(quickChip("+ Ride", "#65A30D", "#FFFFFF", "add_ride", 5))
+        quickRow2.addView(quickChip("Check", "#F5E8D5", "#1F1812", "check_ride", 5))
+        quickRow2.addView(quickChip("Open App", "#232D27", "#F5E8D5", null, 0))
+        card.addView(quickRow2)
+
+        if (sorted.isEmpty()) {
+            val hint = TextView(this).apply {
+                text = "Open inDrive — live offer profit will appear here automatically."
+                setTextColor(Color.parseColor("#9DB09F"))
+                textSize = 11f
+                layoutParams = LinearLayout.LayoutParams(dp(248), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(8)
                 }
             }
+            card.addView(hint)
+        } else {
+            // Show up to 3 real detected offers with profit & 1-tap Save
+            sorted.take(3).forEachIndexed { idx, offer ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    background = roundedBg(if (idx == 0) "#1F2922" else "#171E1A", 12, if (idx == 0 && offer.isGood) "#65A30D" else null)
+                    layoutParams = LinearLayout.LayoutParams(dp(248), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = dp(6)
+                    }
+                }
 
-            topRow.addView(profitTxt)
-            topRow.addView(saveBtn)
-            row.addView(topRow)
+                val topRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
 
-            val subTxt = TextView(this).apply {
-                val pickupPart = if (offer.pickupKm > 0) " + ${offer.pickupKm} pickup" else ""
-                text = "Fare Rs ${offer.fare} · ${offer.tripKm} km$pickupPart · Rs ${offer.perKm.roundToInt()}/km"
-                setTextColor(Color.parseColor("#CBD5CC"))
-                textSize = 11f
-                setPadding(0, dp(3), 0, 0)
+                val profitTxt = TextView(this).apply {
+                    val sign = if (offer.netProfit < 0) "−" else "+"
+                    text = "${sign}Rs ${abs(offer.netProfit.roundToInt())}  (${offer.verdict})"
+                    setTextColor(Color.parseColor(if (offer.isGood) "#B6F09C" else "#F87171"))
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+
+                val saveBtn = TextView(this).apply {
+                    text = "Save"
+                    setTextColor(Color.WHITE)
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    setPadding(dp(9), dp(4), dp(9), dp(4))
+                    background = roundedBg("#65A30D", 8)
+                    setOnClickListener { v ->
+                        RideHisabStore.enqueueSavedOffer(this@OverlayBubbleService, offer)
+                        (v as TextView).text = "Saved ✓"
+                        v.background = roundedBg("#3F6212", 8)
+                        MainActivity.notifyOverlayRideSaved(offer)
+                    }
+                }
+
+                topRow.addView(profitTxt)
+                topRow.addView(saveBtn)
+                row.addView(topRow)
+
+                val subTxt = TextView(this).apply {
+                    val pickupPart = if (offer.pickupKm > 0) " + ${offer.pickupKm} pickup" else ""
+                    text = "Fare Rs ${offer.fare} · ${offer.tripKm} km$pickupPart · Rs ${offer.perKm.roundToInt()}/km"
+                    setTextColor(Color.parseColor("#CBD5CC"))
+                    textSize = 11f
+                    setPadding(0, dp(3), 0, 0)
+                }
+                row.addView(subTxt)
+                card.addView(row)
             }
-            row.addView(subTxt)
-            card.addView(row)
         }
 
         container.addView(card)

@@ -54,6 +54,21 @@ class MainActivity : FlutterActivity() {
             }.toString()
             mainHandler.post { eventSink?.success(payload) }
         }
+
+        fun notifyQuickAction(action: String) {
+            val payload = JSONObject().apply {
+                put("type", "quick_action")
+                put("action", action)
+            }.toString()
+            mainHandler.post { eventSink?.success(payload) }
+        }
+
+        fun notifyShiftUpdated() {
+            val payload = JSONObject().apply {
+                put("type", "shift_updated")
+            }.toString()
+            mainHandler.post { eventSink?.success(payload) }
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -119,18 +134,24 @@ class MainActivity : FlutterActivity() {
                         if (!enabled) OverlayBubbleService.hide(this)
                         result.success(true)
                     }
-                    "showTestOverlay" -> {
+                    "showQuickPanel" -> {
                         if (!Settings.canDrawOverlays(this)) {
                             result.error("NO_OVERLAY_PERMISSION", "Overlay permission not granted", null)
                         } else {
-                            val sampleOffers = listOf(
-                                RideHisabStore.evaluateOffer(this, 260, 6.2, 1.4, 18, "Test Offer 1"),
-                                RideHisabStore.evaluateOffer(this, 190, 9.5, 2.5, 26, "Test Offer 2"),
-                            )
-                            OverlayBubbleService.showOffers(this, sampleOffers)
-                            notifyOffersDetected(sampleOffers)
+                            OverlayBubbleService.showQuickPanel(this)
                             result.success(true)
                         }
+                    }
+                    "consumePendingShifts" -> {
+                        result.success(RideHisabStore.consumePendingShifts(this))
+                    }
+                    "getNativeShiftStart" -> {
+                        result.success(RideHisabStore.getActiveShiftStart(this))
+                    }
+                    "setNativeShiftStart" -> {
+                        val ts = call.argument<Number>("startAt")?.toLong()
+                        RideHisabStore.setActiveShiftStart(this, ts)
+                        result.success(true)
                     }
                     "hideOverlay" -> {
                         OverlayBubbleService.hide(this)

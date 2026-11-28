@@ -76,7 +76,8 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
   Future<void> _boot() async {
     final cached = await StorageSync.readCache();
     final tm = await StorageSync.getThemeMode();
-    final shift = await StorageSync.getActiveShiftStart();
+    final nativeShift = await NativeBridge.getNativeShiftStart();
+    final shift = nativeShift ?? await StorageSync.getActiveShiftStart();
     final outbox = await StorageSync.readOutbox();
     final p = await NativeBridge.getPermissionsStatus();
     final gps = await NativeBridge.getGpsStatus();
@@ -143,6 +144,13 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
   Future<void> _refreshPermsAndPendingOverlaySaves() async {
     final p = await NativeBridge.getPermissionsStatus();
     final savedFromOverlay = await NativeBridge.consumePendingSavedRides();
+    final completedShifts = await NativeBridge.consumePendingShifts();
+    final nativeShift = await NativeBridge.getNativeShiftStart();
+    if (completedShifts.isNotEmpty) {
+      for (final sh in completedShifts) {
+        await StorageSync.runAction('addShift', {'shift_date': todayStr(), 'start_at': sh.startAt, 'end_at': sh.endAt});
+      }
+    }
     if (savedFromOverlay.isNotEmpty) {
       for (final o in savedFromOverlay) {
         await StorageSync.runAction('addRide', {
@@ -154,6 +162,9 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
           'note': o.note,
         });
       }
+      _toast('Saved ${savedFromOverlay.length} ride from overlay');
+    }
+    if (savedFromOverlay.isNotEmpty || completedShifts.isNotEmpty) {
       final updated = await StorageSync.readCache();
       final outbox = await StorageSync.readOutbox();
       if (mounted) {
@@ -162,9 +173,13 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
           pendingCount = outbox.length;
         });
       }
-      _toast('Saved ${savedFromOverlay.length} ride from overlay');
     }
-    if (mounted) setState(() => perms = p);
+    if (mounted) {
+      setState(() {
+        perms = p;
+        activeShiftStart = nativeShift;
+      });
+    }
   }
 
   void _onNativeEvent(Map<String, dynamic> ev) {
@@ -182,6 +197,17 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
           gpsTracking = true;
           gpsKm = (ev['km'] as num?)?.toDouble() ?? gpsKm;
         });
+      }
+    } else if (type == 'shift_updated') {
+      _refreshPermsAndPendingOverlaySaves();
+    } else if (type == 'quick_action') {
+      final action = ev['action']?.toString();
+      if (action == 'add_ride' && mounted) {
+        setState(() => tabIndex = 0);
+        _openRideSheet();
+      } else if (action == 'check_ride' && mounted) {
+        setState(() => tabIndex = 0);
+        _openCheckerSheet(_colors(context));
       }
     }
   }
@@ -249,11 +275,13 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
       final end = DateTime.now().millisecondsSinceEpoch;
       final start = activeShiftStart!;
       await StorageSync.setActiveShiftStart(null);
+      await NativeBridge.setNativeShiftStart(null);
       setState(() => activeShiftStart = null);
       await _runMutation('addShift', {'shift_date': todayStr(), 'start_at': start, 'end_at': end}, 'Shift saved');
     } else {
       final start = DateTime.now().millisecondsSinceEpoch;
       await StorageSync.setActiveShiftStart(start);
+      await NativeBridge.setNativeShiftStart(start);
       setState(() {
         activeShiftStart = start;
         nowMs = start;
@@ -348,8 +376,8 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
                       onRefreshPerms: _refreshPermsAndPendingOverlaySaves,
                       onTestOverlay: () async {
                         try {
-                          await NativeBridge.showTestOverlay();
-                          _toast('Floating overlay shown');
+                          await NativeBridge.showQuickPanel();
+                          _toast('Quick panel shown');
                         } catch (_) {
                           _toast('Enable Floating Overlay permission first', error: true);
                           await NativeBridge.openOverlaySettings();

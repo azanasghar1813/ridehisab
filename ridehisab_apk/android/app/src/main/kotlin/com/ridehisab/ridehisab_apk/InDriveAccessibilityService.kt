@@ -1,6 +1,8 @@
 package com.ridehisab.ridehisab_apk
 
+import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
+import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -9,9 +11,21 @@ class InDriveAccessibilityService : AccessibilityService() {
     private var lastSignature: String = ""
     private var lastParsedAt: Long = 0
 
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            accessibilityButtonController.registerAccessibilityButtonCallback(
+                object : AccessibilityButtonController.AccessibilityButtonCallback() {
+                    override fun onClicked(controller: AccessibilityButtonController?) {
+                        OverlayBubbleService.togglePanel(this@InDriveAccessibilityService)
+                    }
+                },
+            )
+        }
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString()?.lowercase() ?: return
-        // Only inspect inDrive packages (and ignore our own package)
         if (pkg == packageName.lowercase()) return
         if (!pkg.contains("indriv") && !pkg.contains("sinet")) return
         if (!RideHisabStore.isOverlayEnabled(this)) return
@@ -94,7 +108,6 @@ class InDriveAccessibilityService : AccessibilityService() {
         val sb = StringBuilder()
         gatherText(node, sb, 0)
         val text = sb.toString().trim()
-        // Offer cards usually contain both a currency/fare and a km/distance within a concise block
         if (text.length in 10..260 && (text.contains("km", ignoreCase = true) || text.contains(" m", ignoreCase = true))) {
             out.add(text)
         }
