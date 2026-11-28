@@ -345,6 +345,54 @@ export function App() {
               );
             })}
           </nav>
+
+          {/* Quick Actions in Desktop Sidepanel */}
+          <div className="mt-6 border-t border-[var(--border)] pt-4">
+            <p className="px-2 text-[11px] font-bold uppercase tracking-wider text-[var(--dim)]">Quick Actions</p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  setTab("hisab");
+                  setEditingRide(null);
+                  setShowRideForm(true);
+                  setShowExpForm(false);
+                  setShowChecker(false);
+                }}
+                className="inline-flex min-h-0 items-center justify-center gap-1 rounded-xl bg-[var(--accent)] px-2.5 py-2 text-xs font-extrabold text-white"
+              >
+                <Plus className="h-3.5 w-3.5" /> Ride
+              </button>
+              <button
+                onClick={() => {
+                  setTab("hisab");
+                  setEditingExp(null);
+                  setShowExpForm(true);
+                  setShowRideForm(false);
+                  setShowChecker(false);
+                }}
+                className="inline-flex min-h-0 items-center justify-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-2 text-xs font-extrabold"
+              >
+                <Plus className="h-3.5 w-3.5" /> Expense
+              </button>
+              <button
+                onClick={() => {
+                  setTab("hisab");
+                  setShowChecker(true);
+                  setShowRideForm(false);
+                  setShowExpForm(false);
+                }}
+                className="inline-flex min-h-0 items-center justify-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-2 text-xs font-extrabold"
+              >
+                <Search className="h-3.5 w-3.5" /> Check
+              </button>
+              <button
+                onClick={() => setShowSummary(true)}
+                className="inline-flex min-h-0 items-center justify-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-2 text-xs font-extrabold"
+              >
+                <FileText className="h-3.5 w-3.5" /> Summary
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="rounded-2xl bg-[var(--surface2)] p-3 text-xs font-bold">
@@ -778,6 +826,11 @@ export function App() {
             }}
             onDeleteRide={(id) => delRide.mutate(id)}
             onDeleteExp={(id) => delExp.mutate(id)}
+            onClearHistory={async (date) => {
+              await offlineApi.clearHistory(date);
+              invalidate();
+              showToast(date ? `Deleted history for ${date}` : "All history cleared");
+            }}
           />
         )}
 
@@ -1383,6 +1436,7 @@ function HistoryTab({
   onEditExp,
   onDeleteRide,
   onDeleteExp,
+  onClearHistory,
 }: {
   data: Data;
   settings: Settings;
@@ -1390,9 +1444,12 @@ function HistoryTab({
   onEditExp: (e: Expense) => void;
   onDeleteRide: (id: string) => void;
   onDeleteExp: (id: string) => void;
+  onClearHistory: (date?: string) => void;
 }) {
   const [monthFilter, setMonthFilter] = useState<string>("all");
+  const [customDay, setCustomDay] = useState<string>("");
   const [search, setSearch] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const months = useMemo(() => {
     const set = new Set<string>();
@@ -1405,21 +1462,23 @@ function HistoryTab({
     const q = search.trim().toLowerCase();
     const map = new Map<string, { rides: Ride[]; exps: Expense[] }>();
     for (const r of data.rides) {
-      if (monthFilter !== "all" && monthKey(r.ride_date) !== monthFilter) continue;
+      if (customDay && r.ride_date !== customDay) continue;
+      if (!customDay && monthFilter !== "all" && monthKey(r.ride_date) !== monthFilter) continue;
       if (q && !r.note.toLowerCase().includes(q) && !r.ride_date.includes(q)) continue;
       const g = map.get(r.ride_date) ?? { rides: [], exps: [] };
       g.rides.push(r);
       map.set(r.ride_date, g);
     }
     for (const e of data.expenses) {
-      if (monthFilter !== "all" && monthKey(e.expense_date) !== monthFilter) continue;
+      if (customDay && e.expense_date !== customDay) continue;
+      if (!customDay && monthFilter !== "all" && monthKey(e.expense_date) !== monthFilter) continue;
       if (q && !e.category.toLowerCase().includes(q) && !e.note.toLowerCase().includes(q) && !e.expense_date.includes(q)) continue;
       const g = map.get(e.expense_date) ?? { rides: [], exps: [] };
       g.exps.push(e);
       map.set(e.expense_date, g);
     }
     return [...map.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
-  }, [data, monthFilter, search]);
+  }, [data, monthFilter, customDay, search]);
 
   const exportCsv = () => {
     const rows = ["Type,Date,CategoryOrFare,TripKm,PickupKm,DurationMin,NetOrAmount,Note"];
@@ -1436,7 +1495,7 @@ function HistoryTab({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `ridehisab-${monthFilter === "all" ? "all" : monthFilter}.csv`;
+    a.download = `ridehisab-${customDay || (monthFilter === "all" ? "all" : monthFilter)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1446,21 +1505,34 @@ function HistoryTab({
       <div className="lg:flex lg:items-center lg:justify-between lg:gap-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-2xl font-extrabold">History — Daily Record</h2>
-          {groups.length > 0 && (
-            <button
-              onClick={exportCsv}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-extrabold shadow-sm lg:hidden"
-            >
-              <Download className="h-3.5 w-3.5" /> CSV
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 lg:hidden">
+            {groups.length > 0 && (
+              <button
+                onClick={exportCsv}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-extrabold shadow-sm"
+              >
+                <Download className="h-3.5 w-3.5" /> CSV
+              </button>
+            )}
+            {(data.rides.length > 0 || data.expenses.length > 0) && !confirmClear && (
+              <button
+                onClick={() => setConfirmClear(true)}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-extrabold text-[var(--loss)] shadow-sm"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Clear
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-2.5 lg:mt-0 lg:flex lg:items-center">
+        <div className="mt-3 grid grid-cols-2 gap-2 lg:mt-0 lg:flex lg:items-center">
           <select
-            value={monthFilter}
-            onChange={(e) => setMonthFilter(e.target.value)}
-            className={`${inputCls} lg:w-44`}
+            value={customDay ? "all" : monthFilter}
+            onChange={(e) => {
+              setCustomDay("");
+              setMonthFilter(e.target.value);
+            }}
+            className={`${inputCls} lg:w-36`}
             aria-label="Filter by month"
           >
             <option value="all">All Months</option>
@@ -1471,23 +1543,63 @@ function HistoryTab({
             ))}
           </select>
           <input
+            type="date"
+            value={customDay}
+            onChange={(e) => setCustomDay(e.target.value)}
+            className={`${inputCls} lg:w-40`}
+            aria-label="Pick specific day"
+          />
+          <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search route or expense…"
-            className={`${inputCls} lg:w-64`}
+            className={`${inputCls} col-span-2 lg:w-52`}
             aria-label="Search history"
           />
           {groups.length > 0 && (
             <button
               onClick={exportCsv}
-              className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-xs font-extrabold shadow-sm shrink-0"
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-xs font-extrabold shadow-sm shrink-0"
             >
-              <Download className="h-3.5 w-3.5" /> Export CSV
+              <Download className="h-3.5 w-3.5" /> CSV
+            </button>
+          )}
+          {(data.rides.length > 0 || data.expenses.length > 0) && !confirmClear && (
+            <button
+              onClick={() => setConfirmClear(true)}
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-xs font-extrabold text-[var(--loss)] shadow-sm shrink-0"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> {customDay ? "Delete Day" : "Clear History"}
             </button>
           )}
         </div>
       </div>
+
+      {confirmClear && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--loss)] bg-red-50 p-3 dark:bg-red-950">
+          <p className="text-xs font-extrabold text-[var(--loss)]">
+            {customDay ? `Delete all rides & expenses on ${customDay}?` : "Permanently clear ALL rides & expenses?"}
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                setConfirmClear(false);
+                onClearHistory(customDay || undefined);
+              }}
+              className="rounded-xl bg-[var(--loss)] px-3.5 py-1.5 text-xs font-extrabold text-white"
+            >
+              Yes, Delete
+            </button>
+            <button
+              onClick={() => setConfirmClear(false)}
+              className="rounded-xl bg-[var(--surface)] px-3.5 py-1.5 text-xs font-bold"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {groups.length === 0 && (
         <div className="mt-4 rounded-2xl bg-[var(--surface)] p-6 text-center shadow-sm">

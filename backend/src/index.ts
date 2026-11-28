@@ -17,6 +17,19 @@ app.use("/api/*", cors());
 
 app.get("/api/health", (c) => c.json({ ok: true }));
 
+app.get("/api/app-version", (c) =>
+  c.json({
+    versionCode: Number(process.env.APP_VERSION_CODE) || 2,
+    versionName: process.env.APP_VERSION_NAME || "1.1.0",
+    apkUrl:
+      process.env.APK_DOWNLOAD_URL ||
+      "https://github.com/azanasghar1813/ridehisab/releases/latest/download/app-release.apk",
+    notes:
+      process.env.APP_RELEASE_NOTES ||
+      "Floating panel quick actions, History date filter & delete, Bike launcher icon, and in-app updates.",
+  }),
+);
+
 app.post("/api/actions/:action", async (c) => {
   const name = c.req.param("action") as ActionName;
   if (!(name in actionSchemas)) {

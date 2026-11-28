@@ -12,6 +12,8 @@ class SettingsTab extends StatefulWidget {
   final ValueChanged<String> onThemeChanged;
   final Future<void> Function(AppSettings) onSaveSettings;
   final VoidCallback onUrlSaved;
+  final VoidCallback onCheckUpdates;
+  final String appVersionName;
 
   const SettingsTab({
     super.key,
@@ -23,6 +25,8 @@ class SettingsTab extends StatefulWidget {
     required this.onThemeChanged,
     required this.onSaveSettings,
     required this.onUrlSaved,
+    required this.onCheckUpdates,
+    required this.appVersionName,
   });
 
   @override
@@ -232,6 +236,28 @@ class _SettingsTabState extends State<SettingsTab> {
                   onPressed: saving ? null : () => _submit(),
                   child: Text(saving ? 'Saving...' : 'Save Settings', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                 ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(20)),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('App Version', style: TextStyle(fontWeight: FontWeight.w800, color: c.text)),
+                  Text('v${widget.appVersionName}', style: TextStyle(fontSize: 12, color: c.dim)),
+                ],
+              ),
+              OutlinedButton.icon(
+                icon: Icon(Icons.system_update_outlined, size: 16, color: c.text),
+                label: Text('Check Update', style: TextStyle(fontWeight: FontWeight.w800, color: c.text)),
+                onPressed: widget.onCheckUpdates,
               ),
             ],
           ),

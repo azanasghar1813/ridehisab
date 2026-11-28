@@ -79,6 +79,9 @@ export const actionSchemas = {
   deleteShift: z.object({
     id: objectIdSchema,
   }),
+  clearHistory: z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  }),
   updateSettings: z.object({
     petrol_price: z.number().int().min(50).max(2000),
     bike_avg: z.number().min(5).max(150),
@@ -203,6 +206,22 @@ export const actionHandlers: {
 
   async deleteShift(args) {
     await ShiftModel.findByIdAndDelete(args.id);
+    return { ok: true as const };
+  },
+
+  async clearHistory(args) {
+    if (args.date) {
+      await Promise.all([
+        RideModel.deleteMany({ rideDate: args.date }),
+        ExpenseModel.deleteMany({ expenseDate: args.date }),
+      ]);
+    } else {
+      await Promise.all([
+        RideModel.deleteMany({}),
+        ExpenseModel.deleteMany({}),
+        ShiftModel.deleteMany({}),
+      ]);
+    }
     return { ok: true as const };
   },
 

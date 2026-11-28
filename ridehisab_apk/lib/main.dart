@@ -34,6 +34,9 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
   List<DetectedOffer> liveOffers = [];
   int? activeShiftStart;
   int nowMs = DateTime.now().millisecondsSinceEpoch;
+  String appVersionName = '1.1.0';
+  int appVersionCode = 2;
+  ({int versionCode, String versionName, String apkUrl, String notes})? availableUpdate;
   Timer? _tickTimer;
   Timer? _syncTimer;
   StreamSubscription<Map<String, dynamic>>? _nativeSub;
@@ -77,6 +80,7 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
     final outbox = await StorageSync.readOutbox();
     final p = await NativeBridge.getPermissionsStatus();
     final gps = await NativeBridge.getGpsStatus();
+    final ver = await NativeBridge.getAppVersion();
 
     if (mounted) {
       setState(() {
@@ -87,11 +91,28 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
         perms = p;
         gpsTracking = gps.isTracking;
         gpsKm = gps.km;
+        appVersionCode = ver.versionCode;
+        appVersionName = ver.versionName;
       });
     }
     await NativeBridge.syncRates(cached.settings);
     await _refreshPermsAndPendingOverlaySaves();
     await _refreshFromServer();
+    _checkUpdates(silent: true);
+  }
+
+  Future<void> _checkUpdates({bool silent = false}) async {
+    final latest = await StorageSync.checkAppUpdate();
+    if (latest == null) {
+      if (!silent) _toast('Could not check updates right now');
+      return;
+    }
+    if (latest.versionCode > appVersionCode) {
+      if (mounted) setState(() => availableUpdate = latest);
+      if (!silent) _toast('Update v${latest.versionName} available!');
+    } else if (!silent) {
+      _toast('You are on the latest version (v$appVersionName)');
+    }
   }
 
   Future<void> _refreshFromServer() async {
@@ -254,6 +275,37 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
         body: SafeArea(
           child: Column(
             children: [
+              if (availableUpdate != null)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: c.accent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: c.accent),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.system_update_rounded, size: 18, color: c.accent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'New Update v${availableUpdate!.versionName} available!',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.text),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => NativeBridge.openUrl(availableUpdate!.apkUrl),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(10)),
+                          child: const Text('Update', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (!online || pendingCount > 0)
                 Container(
                   width: double.infinity,
@@ -324,6 +376,11 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
                       onEditRide: (r) => _openRideSheet(editing: r),
                       onDeleteRide: (id) => _runMutation('deleteRide', {'id': id}, 'Ride deleted'),
                       onDeleteExpense: (id) => _runMutation('deleteExpense', {'id': id}, 'Expense deleted'),
+                      onClearHistory: (date) => _runMutation(
+                        'clearHistory',
+                        date != null ? {'date': date} : {},
+                        date != null ? 'Deleted $date history' : 'All history cleared',
+                      ),
                     ),
                     AnalysisTab(data: data, c: c),
                     SettingsTab(
@@ -338,6 +395,8 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
                       },
                       onSaveSettings: (updated) => _runMutation('updateSettings', updated.toJson(), 'Settings saved'),
                       onUrlSaved: _refreshFromServer,
+                      onCheckUpdates: () => _checkUpdates(silent: false),
+                      appVersionName: appVersionName,
                     ),
                   ],
                 ),

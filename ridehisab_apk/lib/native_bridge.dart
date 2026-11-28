@@ -110,4 +110,22 @@ class NativeBridge {
       return (isTracking: false, km: 0.0, startAt: 0);
     }
   }
+
+  static Future<({int versionCode, String versionName})> getAppVersion() async {
+    try {
+      final res = await _method.invokeMapMethod<dynamic, dynamic>('getAppVersion') ?? {};
+      return (
+        versionCode: (res['versionCode'] as num?)?.toInt() ?? 1,
+        versionName: res['versionName']?.toString() ?? '1.0.0',
+      );
+    } catch (_) {
+      return (versionCode: 2, versionName: '1.1.0');
+    }
+  }
+
+  static Future<void> openUrl(String url) async {
+    try {
+      await _method.invokeMethod('openUrl', {'url': url});
+    } catch (_) {}
+  }
 }

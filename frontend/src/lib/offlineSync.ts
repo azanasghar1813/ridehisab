@@ -28,6 +28,7 @@ export type OutboxOp =
   | { opId: string; kind: "deleteExpense"; args: { id: string } }
   | { opId: string; kind: "addShift"; tempId: string; args: Omit<Shift, "id"> }
   | { opId: string; kind: "deleteShift"; args: { id: string } }
+  | { opId: string; kind: "clearHistory"; args: { date?: string } }
   | { opId: string; kind: "updateSettings"; args: Settings };
 
 function uid(): string {
@@ -208,6 +209,19 @@ function applyOpToCache(op: OutboxOp): GetAllResponse {
       };
       break;
     }
+    case "clearHistory": {
+      const d = op.args.date;
+      if (d) {
+        next = {
+          ...cur,
+          rides: cur.rides.filter((r) => r.ride_date !== d),
+          expenses: cur.expenses.filter((e) => e.expense_date !== d),
+        };
+      } else {
+        next = { ...cur, rides: [], expenses: [], shifts: [] };
+      }
+      break;
+    }
     case "updateSettings": {
       next = { ...cur, settings: op.args };
       break;
@@ -316,6 +330,11 @@ export const offlineApi = {
       { opId: uid(), kind: "deleteShift", args: { id } },
       () => api.deleteShift({ id }),
     ),
+  clearHistory: (date?: string) =>
+    runWithOfflineFallback(
+      { opId: uid(), kind: "clearHistory", args: date ? { date } : {} },
+      () => api.clearHistory(date ? { date } : {}),
+    ),
   updateSettings: (args: Settings) =>
     runWithOfflineFallback(
       { opId: uid(), kind: "updateSettings", args },
@@ -363,6 +382,9 @@ export async function syncOutbox(): Promise<{ synced: number; remaining: number 
             break;
           case "deleteShift":
             await api.deleteShift(op.args);
+            break;
+          case "clearHistory":
+            await api.clearHistory(op.args);
             break;
           case "updateSettings":
             await api.updateSettings(op.args);

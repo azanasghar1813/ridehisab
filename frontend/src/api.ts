@@ -66,5 +66,6 @@ export const api = {
   deleteExpense: (args: { id: string }) => callAction<{ id: string }, { ok: true }>("deleteExpense", args),
   addShift: (args: Omit<Shift, "id">) => callAction<Omit<Shift, "id">, { id: string }>("addShift", args),
   deleteShift: (args: { id: string }) => callAction<{ id: string }, { ok: true }>("deleteShift", args),
+  clearHistory: (args: { date?: string }) => callAction<{ date?: string }, { ok: true }>("clearHistory", args),
   updateSettings: (args: Settings) => callAction<Settings, { ok: true }>("updateSettings", args),
 };

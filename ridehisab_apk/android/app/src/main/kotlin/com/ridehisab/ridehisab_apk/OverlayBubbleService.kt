@@ -203,8 +203,9 @@ class OverlayBubbleService : Service() {
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 background = roundedBg(if (best.isGood) "#101613" else "#7F1D1D", 24, "#D9B88F")
             }
+            val gpsTag = if (GpsTrackingService.isTracking) " · GPS" else ""
             val txt = TextView(this).apply {
-                text = "RH ${if (best.netProfit >= 0) "+" else "-"}Rs ${abs(best.netProfit.roundToInt())}"
+                text = "RH ${if (best.netProfit >= 0) "+" else "-"}Rs ${abs(best.netProfit.roundToInt())}$gpsTag"
                 setTextColor(Color.parseColor(if (best.isGood) "#B6F09C" else "#FCA5A5"))
                 textSize = 13f
                 setTypeface(null, Typeface.BOLD)
@@ -263,13 +264,65 @@ class OverlayBubbleService : Service() {
         attachDrag(header)
         card.addView(header)
 
+        // Quick Actions Bar inside Floating Sidepanel
+        val quickRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(dp(244), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(6)
+            }
+        }
+
+        val gpsActive = GpsTrackingService.isTracking
+        val gpsBtn = TextView(this).apply {
+            val kmStr = String.format("%.1f", GpsTrackingService.totalMeters / 1000.0)
+            text = if (gpsActive) "■ Stop (${kmStr}km)" else "▶ Start GPS"
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = roundedBg(if (gpsActive) "#DC2626" else "#3F6212", 10)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(5)
+            }
+            setOnClickListener {
+                if (GpsTrackingService.isTracking) {
+                    GpsTrackingService.stop(this@OverlayBubbleService)
+                } else {
+                    GpsTrackingService.start(this@OverlayBubbleService)
+                }
+                renderOverlay()
+            }
+        }
+
+        val openAppBtn = TextView(this).apply {
+            text = "+ Open App"
+            setTextColor(Color.parseColor("#1F1812"))
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = roundedBg("#F5E8D5", 10)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                val launch = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                if (launch != null) startActivity(launch)
+            }
+        }
+
+        quickRow.addView(gpsBtn)
+        quickRow.addView(openAppBtn)
+        card.addView(quickRow)
+
         // Show up to 3 detected offers with profit & 1-tap Save
         sorted.take(3).forEachIndexed { idx, offer ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 background = roundedBg(if (idx == 0) "#1F2922" else "#171E1A", 12, if (idx == 0 && offer.isGood) "#65A30D" else null)
-                layoutParams = LinearLayout.LayoutParams(dp(236), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(244), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = dp(6)
                 }
             }

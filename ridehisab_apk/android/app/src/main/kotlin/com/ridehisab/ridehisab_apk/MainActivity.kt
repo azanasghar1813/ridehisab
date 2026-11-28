@@ -167,6 +167,28 @@ class MainActivity : FlutterActivity() {
                             ),
                         )
                     }
+                    "getAppVersion" -> {
+                        val pInfo = packageManager.getPackageInfo(packageName, 0)
+                        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            pInfo.longVersionCode.toInt()
+                        } else {
+                            @Suppress("DEPRECATION")
+                            pInfo.versionCode
+                        }
+                        result.success(
+                            mapOf(
+                                "versionCode" to code,
+                                "versionName" to (pInfo.versionName ?: "1.0.0"),
+                            ),
+                        )
+                    }
+                    "openUrl" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        if (url.isNotEmpty()) {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

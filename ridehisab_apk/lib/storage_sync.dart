@@ -170,6 +170,19 @@ class StorageSync {
         final sh = ShiftRecord.fromJson({'id': op['tempId'], ...args});
         next = AppData(rides: cur.rides, expenses: cur.expenses, shifts: [sh, ...cur.shifts], settings: cur.settings);
         break;
+      case 'clearHistory':
+        final date = args['date']?.toString();
+        if (date != null && date.isNotEmpty) {
+          next = AppData(
+            rides: cur.rides.where((r) => r.rideDate != date).toList(),
+            expenses: cur.expenses.where((e) => e.expenseDate != date).toList(),
+            shifts: cur.shifts,
+            settings: cur.settings,
+          );
+        } else {
+          next = AppData(rides: const [], expenses: const [], shifts: const [], settings: cur.settings);
+        }
+        break;
       case 'updateSettings':
         next = AppData(
           rides: cur.rides,
@@ -285,5 +298,22 @@ class StorageSync {
       }
     }
     return (synced: synced, remaining: (await readOutbox()).length);
+  }
+
+  static Future<({int versionCode, String versionName, String apkUrl, String notes})?> checkAppUpdate() async {
+    final baseUrl = await getApiUrl();
+    try {
+      final res = await http.get(Uri.parse('$baseUrl/api/app-version')).timeout(const Duration(seconds: 6));
+      if (res.statusCode < 200 || res.statusCode >= 300) return null;
+      final j = jsonDecode(res.body) as Map<String, dynamic>;
+      return (
+        versionCode: (j['versionCode'] as num?)?.toInt() ?? 1,
+        versionName: j['versionName']?.toString() ?? '1.0.0',
+        apkUrl: j['apkUrl']?.toString() ?? '',
+        notes: j['notes']?.toString() ?? '',
+      );
+    } catch (_) {
+      return null;
+    }
   }
 }
