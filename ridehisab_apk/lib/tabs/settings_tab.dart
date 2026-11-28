@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models.dart';
 import '../storage_sync.dart';
 import '../theme.dart';
@@ -11,9 +12,8 @@ class SettingsTab extends StatefulWidget {
   final String themeMode;
   final ValueChanged<String> onThemeChanged;
   final Future<void> Function(AppSettings) onSaveSettings;
-  final VoidCallback onUrlSaved;
-  final VoidCallback onCheckUpdates;
-  final String appVersionName;
+  final Future<void> Function(String jsonRaw) onRestoreBackup;
+  final void Function(String msg) onToast;
 
   const SettingsTab({
     super.key,
@@ -24,9 +24,8 @@ class SettingsTab extends StatefulWidget {
     required this.themeMode,
     required this.onThemeChanged,
     required this.onSaveSettings,
-    required this.onUrlSaved,
-    required this.onCheckUpdates,
-    required this.appVersionName,
+    required this.onRestoreBackup,
+    required this.onToast,
   });
 
   @override
@@ -41,7 +40,6 @@ class _SettingsTabState extends State<SettingsTab> {
   late TextEditingController walletCtrl;
   late TextEditingController oilCtrl;
   late TextEditingController lastOilCtrl;
-  final urlCtrl = TextEditingController();
   bool saving = false;
 
   @override
@@ -54,9 +52,6 @@ class _SettingsTabState extends State<SettingsTab> {
     walletCtrl = TextEditingController(text: '${widget.settings.walletBalance.round()}');
     oilCtrl = TextEditingController(text: '${widget.settings.oilChangeKm}');
     lastOilCtrl = TextEditingController(text: '${widget.settings.lastOilChangeKm.round()}');
-    StorageSync.getApiUrl().then((u) {
-      if (mounted) urlCtrl.text = u;
-    });
   }
 
   @override
@@ -68,15 +63,11 @@ class _SettingsTabState extends State<SettingsTab> {
     walletCtrl.dispose();
     oilCtrl.dispose();
     lastOilCtrl.dispose();
-    urlCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _submit({double? overrideAvg, double? overrideLastOil}) async {
     setState(() => saving = true);
-    await StorageSync.setApiUrl(urlCtrl.text);
-    widget.onUrlSaved();
-
     final walletVal = double.tryParse(walletCtrl.text) ?? widget.settings.walletBalance;
     final updated = widget.settings.copyWith(
       petrolPrice: int.tryParse(petrolCtrl.text) ?? widget.settings.petrolPrice,
@@ -92,6 +83,28 @@ class _SettingsTabState extends State<SettingsTab> {
     if (mounted) setState(() => saving = false);
   }
 
+  Future<void> _showRestoreDialog() async {
+    final ctrl = TextEditingController();
+    final raw = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restore Backup'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 5,
+          decoration: const InputDecoration(hintText: 'Paste backup JSON here...'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Restore')),
+        ],
+      ),
+    );
+    if (raw != null && raw.trim().isNotEmpty) {
+      await widget.onRestoreBackup(raw);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.c;
@@ -102,7 +115,7 @@ class _SettingsTabState extends State<SettingsTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
       children: [
-        Text('Settings — Rates & Sync', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: c.text)),
+        Text('Settings — Rates', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: c.text)),
         const SizedBox(height: 12),
 
         // Appearance
@@ -152,15 +165,13 @@ class _SettingsTabState extends State<SettingsTab> {
         ),
         const SizedBox(height: 14),
 
-        // Rates & MongoDB Sync Form
+        // Rates Form
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(20)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _field('Cloud Sync URL (Render / Backend)', urlCtrl, c, isNumber: false),
-              const SizedBox(height: 12),
               _field('Petrol Price (Rs / litre)', petrolCtrl, c),
               const SizedBox(height: 12),
               _field('Bike Average (km / litre)', avgCtrl, c),
@@ -241,23 +252,40 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 14),
+
+        // Local Phone Backup & Restore
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(20)),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Text('Phone Storage & Backup', style: TextStyle(fontWeight: FontWeight.w800, color: c.text)),
+              const SizedBox(height: 4),
+              Text('100% offline — all rides & expenses stay saved on your phone.', style: TextStyle(fontSize: 12, color: c.dim)),
+              const SizedBox(height: 10),
+              Row(
                 children: [
-                  Text('App Version', style: TextStyle(fontWeight: FontWeight.w800, color: c.text)),
-                  Text('v${widget.appVersionName}', style: TextStyle(fontSize: 12, color: c.dim)),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: Icon(Icons.copy_rounded, size: 15, color: c.text),
+                      label: Text('Copy Backup', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: c.text)),
+                      onPressed: () async {
+                        final raw = await StorageSync.exportBackupJson();
+                        await Clipboard.setData(ClipboardData(text: raw));
+                        widget.onToast('Backup JSON copied to clipboard');
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: Icon(Icons.restore_rounded, size: 15, color: c.text),
+                      label: Text('Restore', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: c.text)),
+                      onPressed: _showRestoreDialog,
+                    ),
+                  ),
                 ],
-              ),
-              OutlinedButton.icon(
-                icon: Icon(Icons.system_update_outlined, size: 16, color: c.text),
-                label: Text('Check Update', style: TextStyle(fontWeight: FontWeight.w800, color: c.text)),
-                onPressed: widget.onCheckUpdates,
               ),
             ],
           ),
@@ -266,7 +294,7 @@ class _SettingsTabState extends State<SettingsTab> {
     );
   }
 
-  Widget _field(String label, TextEditingController ctrl, AppColors c, {bool isNumber = true}) {
+  Widget _field(String label, TextEditingController ctrl, AppColors c) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -274,7 +302,7 @@ class _SettingsTabState extends State<SettingsTab> {
         const SizedBox(height: 5),
         TextField(
           controller: ctrl,
-          keyboardType: isNumber ? const TextInputType.numberWithOptions(decimal: true, signed: true) : TextInputType.url,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
           style: TextStyle(color: c.text, fontWeight: FontWeight.w700, fontSize: 15),
           decoration: InputDecoration(
             filled: true,

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../models.dart';
-import '../storage_sync.dart';
 import '../theme.dart';
 
 class RideCard extends StatefulWidget {
@@ -31,7 +30,6 @@ class _RideCardState extends State<RideCard> {
     final c = widget.c;
     final r = widget.ride;
     final calc = calcRide(r.fare, r.tripKm, r.pickupKm, r.durationMin, widget.settings);
-    final isTemp = StorageSync.isTempId(r.id);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -73,18 +71,6 @@ class _RideCardState extends State<RideCard> {
                             ),
                           ),
                         ),
-                        if (isTemp)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: c.amber.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              'Pending',
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: c.amber),
-                            ),
-                          ),
                       ],
                     ),
                     const SizedBox(height: 3),

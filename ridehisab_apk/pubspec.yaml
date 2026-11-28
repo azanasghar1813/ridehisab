@@ -1,5 +1,5 @@
 name: ridehisab_apk
-description: "RideHisab - inDrive bike profit calculator with live floating overlay & GPS tracker"
+description: "RideHisab - 100% offline inDrive bike profit calculator with live floating overlay & GPS tracker"
 publish_to: 'none'
 version: 1.1.0+2
 
@@ -9,7 +9,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  http: ^1.2.2
   shared_preferences: ^2.3.2
 
 dev_dependencies:

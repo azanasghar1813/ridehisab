@@ -25,8 +25,6 @@ class RideHisabApp extends StatefulWidget {
 class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver {
   int tabIndex = 0;
   AppData data = const AppData();
-  bool online = true;
-  int pendingCount = 0;
   String themeMode = 'light';
   NativePermissions perms = const NativePermissions();
   bool gpsTracking = false;
@@ -34,11 +32,7 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
   List<DetectedOffer> liveOffers = [];
   int? activeShiftStart;
   int nowMs = DateTime.now().millisecondsSinceEpoch;
-  String appVersionName = '1.1.0';
-  int appVersionCode = 2;
-  ({int versionCode, String versionName, String apkUrl, String notes})? availableUpdate;
   Timer? _tickTimer;
-  Timer? _syncTimer;
   StreamSubscription<Map<String, dynamic>>? _nativeSub;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
@@ -52,7 +46,6 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
         setState(() => nowMs = DateTime.now().millisecondsSinceEpoch);
       }
     });
-    _syncTimer = Timer.periodic(const Duration(seconds: 25), (_) => _syncPending());
     _nativeSub = NativeBridge.events.listen(_onNativeEvent);
   }
 
@@ -60,7 +53,6 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _tickTimer?.cancel();
-    _syncTimer?.cancel();
     _nativeSub?.cancel();
     super.dispose();
   }
@@ -69,7 +61,6 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshPermsAndPendingOverlaySaves();
-      _syncPending();
     }
   }
 
@@ -78,67 +69,21 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
     final tm = await StorageSync.getThemeMode();
     final nativeShift = await NativeBridge.getNativeShiftStart();
     final shift = nativeShift ?? await StorageSync.getActiveShiftStart();
-    final outbox = await StorageSync.readOutbox();
     final p = await NativeBridge.getPermissionsStatus();
     final gps = await NativeBridge.getGpsStatus();
-    final ver = await NativeBridge.getAppVersion();
 
     if (mounted) {
       setState(() {
         data = cached;
         themeMode = tm;
         activeShiftStart = shift;
-        pendingCount = outbox.length;
         perms = p;
         gpsTracking = gps.isTracking;
         gpsKm = gps.km;
-        appVersionCode = ver.versionCode;
-        appVersionName = ver.versionName;
       });
     }
     await NativeBridge.syncRates(cached.settings);
     await _refreshPermsAndPendingOverlaySaves();
-    await _refreshFromServer();
-    _checkUpdates(silent: true);
-  }
-
-  Future<void> _checkUpdates({bool silent = false}) async {
-    final latest = await StorageSync.checkAppUpdate();
-    if (latest == null) {
-      if (!silent) _toast('Could not check updates right now');
-      return;
-    }
-    if (latest.versionCode > appVersionCode) {
-      if (mounted) setState(() => availableUpdate = latest);
-      if (!silent) _toast('Update v${latest.versionName} available!');
-    } else if (!silent) {
-      _toast('You are on the latest version (v$appVersionName)');
-    }
-  }
-
-  Future<void> _refreshFromServer() async {
-    final res = await StorageSync.fetchAll();
-    final outbox = await StorageSync.readOutbox();
-    if (mounted) {
-      setState(() {
-        data = res.data;
-        online = res.online;
-        pendingCount = outbox.length;
-      });
-    }
-    await NativeBridge.syncRates(res.data.settings);
-  }
-
-  Future<void> _syncPending() async {
-    final q = await StorageSync.readOutbox();
-    if (q.isEmpty) return;
-    final res = await StorageSync.syncOutbox();
-    if (res.synced > 0) {
-      await _refreshFromServer();
-      _toast('Synced ${res.synced} pending item${res.synced == 1 ? '' : 's'}');
-    } else if (mounted) {
-      setState(() => pendingCount = res.remaining);
-    }
   }
 
   Future<void> _refreshPermsAndPendingOverlaySaves() async {
@@ -148,12 +93,12 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
     final nativeShift = await NativeBridge.getNativeShiftStart();
     if (completedShifts.isNotEmpty) {
       for (final sh in completedShifts) {
-        await StorageSync.runAction('addShift', {'shift_date': todayStr(), 'start_at': sh.startAt, 'end_at': sh.endAt});
+        await StorageSync.runLocalAction('addShift', {'shift_date': todayStr(), 'start_at': sh.startAt, 'end_at': sh.endAt});
       }
     }
     if (savedFromOverlay.isNotEmpty) {
       for (final o in savedFromOverlay) {
-        await StorageSync.runAction('addRide', {
+        await StorageSync.runLocalAction('addRide', {
           'ride_date': todayStr(),
           'fare': o.fare,
           'trip_km': o.tripKm,
@@ -166,11 +111,9 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
     }
     if (savedFromOverlay.isNotEmpty || completedShifts.isNotEmpty) {
       final updated = await StorageSync.readCache();
-      final outbox = await StorageSync.readOutbox();
       if (mounted) {
         setState(() {
           data = updated;
-          pendingCount = outbox.length;
         });
       }
     }
@@ -231,18 +174,14 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
   }
 
   Future<void> _runMutation(String kind, Map<String, dynamic> args, String toastMsg) async {
-    final ok = await StorageSync.runAction(kind, args);
-    final updated = await StorageSync.readCache();
-    final outbox = await StorageSync.readOutbox();
+    final updated = await StorageSync.runLocalAction(kind, args);
     if (mounted) {
       setState(() {
         data = updated;
-        online = ok;
-        pendingCount = outbox.length;
       });
     }
     await NativeBridge.syncRates(updated.settings);
-    _toast(ok ? toastMsg : '$toastMsg (offline queued)');
+    _toast(toastMsg);
   }
 
   Future<void> _toggleGps() async {
@@ -303,63 +242,6 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
         body: SafeArea(
           child: Column(
             children: [
-              if (availableUpdate != null)
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: c.accent.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: c.accent),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.system_update_rounded, size: 18, color: c.accent),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'New Update v${availableUpdate!.versionName} available!',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.text),
-                        ),
-                      ),
-                      InkWell(
-                        onTap: () => NativeBridge.openUrl(availableUpdate!.apkUrl),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(10)),
-                          child: const Text('Update', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (!online || pendingCount > 0)
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: !online ? c.amber.withValues(alpha: 0.16) : c.accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        !online
-                            ? 'Offline Mode — Saved on phone ($pendingCount pending)'
-                            : '$pendingCount change${pendingCount == 1 ? '' : 's'} waiting to sync',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.text),
-                      ),
-                      if (online && pendingCount > 0)
-                        InkWell(
-                          onTap: _syncPending,
-                          child: Text('Sync', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.accent)),
-                        ),
-                    ],
-                  ),
-                ),
               Expanded(
                 child: IndexedStack(
                   index: tabIndex,
@@ -422,9 +304,17 @@ class _RideHisabAppState extends State<RideHisabApp> with WidgetsBindingObserver
                         setState(() => themeMode = m);
                       },
                       onSaveSettings: (updated) => _runMutation('updateSettings', updated.toJson(), 'Settings saved'),
-                      onUrlSaved: _refreshFromServer,
-                      onCheckUpdates: () => _checkUpdates(silent: false),
-                      appVersionName: appVersionName,
+                      onRestoreBackup: (raw) async {
+                        try {
+                          final restored = await StorageSync.importBackupJson(raw);
+                          if (mounted) setState(() => data = restored);
+                          await NativeBridge.syncRates(restored.settings);
+                          _toast('Backup restored');
+                        } catch (_) {
+                          _toast('Invalid backup JSON', error: true);
+                        }
+                      },
+                      onToast: (m) => _toast(m),
                     ),
                   ],
                 ),
