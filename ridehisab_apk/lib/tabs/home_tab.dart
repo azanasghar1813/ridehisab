@@ -113,18 +113,6 @@ class HomeTab extends StatelessWidget {
     final shiftHours = todayShiftMs / 3600000.0;
     final trueHourly = shiftHours >= 0.05 ? todayFinal / shiftHours : null;
 
-    // 7-day strip
-    final weekDays = <({String label, double net})>[];
-    for (var i = 6; i >= 0; i--) {
-      final d = DateTime.now().subtract(Duration(days: i));
-      final ds = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-      final net = data.rides.where((r) => r.rideDate == ds).fold<double>(0, (a, r) => a + calcRide(r.fare, r.tripKm, r.pickupKm, r.durationMin, s).net) -
-          data.expenses.where((e) => e.expenseDate == ds).fold<int>(0, (a, e) => a + e.amount);
-      const wd = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-      weekDays.add((label: wd[d.weekday - 1], net: net));
-    }
-    final weekMax = weekDays.fold<double>(100, (m, d) => math.max(m, d.net.abs()));
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 100),
       children: [
@@ -345,74 +333,89 @@ class HomeTab extends StatelessWidget {
         ),
         const SizedBox(height: 10),
 
-        // Shift & Wallet
-        Row(
-          children: [
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+        // Stacked Shift & Wallet Cards
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(18)),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: c.surface2, borderRadius: BorderRadius.circular(12)),
+                child: Icon(Icons.access_time_rounded, size: 20, color: c.dim),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Shift', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.dim)),
-                        InkWell(
-                          onTap: onToggleShift,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(color: activeShiftStart != null ? c.loss : c.accent, borderRadius: BorderRadius.circular(8)),
-                            child: Text(activeShiftStart != null ? 'End' : 'Start', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
+                    Text('Shift (Optional)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.dim)),
                     Text(
                       activeShiftStart != null
                           ? _fmtDur(nowMs - activeShiftStart!)
                           : todayShiftMs > 0
                               ? _fmtDur(todayShiftMs.toInt())
-                              : 'Not started',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+                              : '0m 00s',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.text),
                     ),
-                    Text(trueHourly != null ? '${fmt(trueHourly)}/hr today' : 'Optional timer', style: TextStyle(fontSize: 11, color: c.dim)),
+                    Text(trueHourly != null ? '${fmt(trueHourly)}/hr today' : 'Tap Start when riding', style: TextStyle(fontSize: 11, color: c.dim)),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+              InkWell(
+                onTap: onToggleShift,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                  decoration: BoxDecoration(color: activeShiftStart != null ? c.loss : c.accent, borderRadius: BorderRadius.circular(999)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(activeShiftStart != null ? Icons.stop_rounded : Icons.play_arrow_rounded, size: 16, color: Colors.white),
+                      const SizedBox(width: 4),
+                      Text(activeShiftStart != null ? 'End' : 'Start', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(18)),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: c.surface2, borderRadius: BorderRadius.circular(12)),
+                child: Icon(Icons.account_balance_wallet_outlined, size: 20, color: c.dim),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Wallet', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.dim)),
-                        InkWell(
-                          onTap: onEditWallet,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(color: c.surface2, borderRadius: BorderRadius.circular(8)),
-                            child: Text('Top Up', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c.text)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(fmtSigned(estimatedWallet), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: walletLow ? c.loss : c.text)),
-                    Text(walletLow ? 'Low balance' : 'inDrive balance', style: TextStyle(fontSize: 11, color: c.dim)),
+                    Text('Wallet', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.dim)),
+                    Text(fmtSigned(estimatedWallet), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: walletLow ? c.loss : c.text)),
+                    Text(walletLow ? 'Low balance — top up soon' : 'Estimated inDrive balance', style: TextStyle(fontSize: 11, color: c.dim)),
                   ],
                 ),
               ),
-            ),
-          ],
+              InkWell(
+                onTap: onEditWallet,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(color: c.surface2, borderRadius: BorderRadius.circular(999)),
+                  child: Text('Set / Top Up', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.text)),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 10),
 
@@ -552,40 +555,7 @@ class HomeTab extends StatelessWidget {
         ],
 
         const SizedBox(height: 14),
-        Text('Last 7 Days', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.text)),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(18)),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: weekDays.map((d) {
-              final h = math.max(4.0, (d.net.abs() / weekMax) * 70);
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Column(
-                    children: [
-                      Text(d.net != 0 ? '${d.net.round()}' : '', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: c.text)),
-                      const SizedBox(height: 4),
-                      Container(
-                        height: 74,
-                        alignment: Alignment.bottomCenter,
-                        decoration: BoxDecoration(color: c.surface2, borderRadius: BorderRadius.circular(6)),
-                        child: Container(
-                          height: h,
-                          decoration: BoxDecoration(color: d.net < 0 ? c.loss : c.accent, borderRadius: BorderRadius.circular(6)),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(d.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.dim)),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
+        _ProfitChartCard(data: data, c: c),
       ],
     );
   }
@@ -638,6 +608,171 @@ class HomeTab extends StatelessWidget {
             Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: granted ? c.profit : c.amber)),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ProfitChartCard extends StatefulWidget {
+  final AppData data;
+  final AppColors c;
+
+  const _ProfitChartCard({required this.data, required this.c});
+
+  @override
+  State<_ProfitChartCard> createState() => _ProfitChartCardState();
+}
+
+class _ProfitChartCardState extends State<_ProfitChartCard> {
+  String range = '7d';
+  DateTimeRange? customRange;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final s = widget.data.settings;
+    final bars = <({String label, double net})>[];
+
+    if (range == 'all') {
+      final map = <String, double>{};
+      for (final r in widget.data.rides) {
+        final mk = monthKey(r.rideDate);
+        map[mk] = (map[mk] ?? 0) + calcRide(r.fare, r.tripKm, r.pickupKm, r.durationMin, s).net;
+      }
+      for (final e in widget.data.expenses) {
+        final mk = monthKey(e.expenseDate);
+        map[mk] = (map[mk] ?? 0) - e.amount;
+      }
+      final keys = map.keys.toList()..sort();
+      if (keys.isEmpty) {
+        bars.add((label: monthKey(todayStr()).substring(2), net: 0));
+      } else {
+        for (final k in keys.length > 12 ? keys.sublist(keys.length - 12) : keys) {
+          bars.add((label: k.substring(2), net: map[k] ?? 0));
+        }
+      }
+    } else if (range == 'custom' && customRange != null) {
+      final days = math.min(31, customRange!.end.difference(customRange!.start).inDays + 1);
+      for (var i = 0; i < days; i++) {
+        final d = customRange!.start.add(Duration(days: i));
+        final ds = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+        final net = widget.data.rides
+                .where((r) => r.rideDate == ds)
+                .fold<double>(0, (a, r) => a + calcRide(r.fare, r.tripKm, r.pickupKm, r.durationMin, s).net) -
+            widget.data.expenses.where((e) => e.expenseDate == ds).fold<int>(0, (a, e) => a + e.amount);
+        bars.add((label: '${d.day}/${d.month}', net: net));
+      }
+    } else {
+      final count = range == '30d' ? 30 : 7;
+      const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      for (var i = count - 1; i >= 0; i--) {
+        final d = DateTime.now().subtract(Duration(days: i));
+        final ds = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+        final net = widget.data.rides
+                .where((r) => r.rideDate == ds)
+                .fold<double>(0, (a, r) => a + calcRide(r.fare, r.tripKm, r.pickupKm, r.durationMin, s).net) -
+            widget.data.expenses.where((e) => e.expenseDate == ds).fold<int>(0, (a, e) => a + e.amount);
+        bars.add((label: range == '7d' ? wd[d.weekday - 1] : '${d.day}', net: net));
+      }
+    }
+
+    final maxVal = bars.fold<double>(100, (m, b) => math.max(m, b.net.abs()));
+    final title = range == '7d'
+        ? 'Last 7 Days'
+        : range == '30d'
+            ? 'Last 30 Days'
+            : range == 'all'
+                ? 'All Time'
+                : 'Custom Range';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(18)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.bar_chart_rounded, size: 18, color: c.dim),
+                  const SizedBox(width: 6),
+                  Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text)),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(color: c.surface2, borderRadius: BorderRadius.circular(999)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [('7d', '7D'), ('30d', '30D'), ('all', 'All'), ('custom', 'Custom')].map((opt) {
+                    final active = range == opt.$1;
+                    return InkWell(
+                      onTap: () async {
+                        if (opt.$1 == 'custom') {
+                          final picked = await showDateRangePicker(
+                            context: context,
+                            firstDate: DateTime(2024),
+                            lastDate: DateTime.now().add(const Duration(days: 1)),
+                            initialDateRange: customRange ?? DateTimeRange(start: DateTime.now().subtract(const Duration(days: 6)), end: DateTime.now()),
+                          );
+                          if (picked != null) {
+                            setState(() {
+                              customRange = picked;
+                              range = 'custom';
+                            });
+                          }
+                        } else {
+                          setState(() => range = opt.$1);
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(999),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(color: active ? c.accent : Colors.transparent, borderRadius: BorderRadius.circular(999)),
+                        child: Text(opt.$2, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: active ? Colors.white : c.dim)),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: bars.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final d = entry.value;
+              final h = math.max(4.0, (d.net.abs() / maxVal) * 76);
+              final showLabel = bars.length <= 12 || idx % 5 == 0 || idx == bars.length - 1;
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Column(
+                    children: [
+                      if (bars.length <= 12)
+                        Text(d.net != 0 ? '${d.net.round()}' : '', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: c.text)),
+                      const SizedBox(height: 3),
+                      Container(
+                        height: 80,
+                        alignment: Alignment.bottomCenter,
+                        decoration: BoxDecoration(color: c.surface2, borderRadius: BorderRadius.circular(5)),
+                        child: Container(
+                          height: h,
+                          decoration: BoxDecoration(color: d.net < 0 ? c.loss : c.accent, borderRadius: BorderRadius.circular(5)),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(showLabel ? d.label : '', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: c.dim)),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
       ),
     );
   }

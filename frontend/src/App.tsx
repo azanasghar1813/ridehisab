@@ -508,56 +508,64 @@ export function App() {
                   ))}
                 </section>
 
-                {/* Optional Shift & inDrive Wallet Row */}
-                <div className="mt-3 grid grid-cols-2 gap-3 lg:mt-0">
-                  <div className="rounded-2xl bg-[var(--surface)] p-3 shadow-sm">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="flex items-center gap-1.5 text-xs font-bold text-[var(--dim)]">
-                        <Clock className="h-3.5 w-3.5" /> Shift (Optional)
-                      </span>
-                      <button
-                        onClick={toggleShift}
-                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold text-white ${
-                          activeShiftStart ? "bg-[var(--loss)]" : "bg-[var(--accent)]"
-                        }`}
-                      >
-                        {activeShiftStart ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                        {activeShiftStart ? "End" : "Start"}
-                      </button>
+                {/* Optional Shift & inDrive Wallet Stacked Cards */}
+                <div className="mt-3 space-y-2.5 lg:mt-0">
+                  <div className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--surface)] px-4 py-3 shadow-sm">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface2)] text-[var(--dim)]">
+                        <Clock className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-[var(--dim)]">
+                          Shift <span className="font-semibold opacity-75">(Optional)</span>
+                        </p>
+                        <p className="tnum text-lg font-extrabold leading-tight">
+                          {activeShiftStart
+                            ? formatDuration(nowMs - activeShiftStart)
+                            : todayShiftMs > 0
+                              ? formatDuration(todayShiftMs)
+                              : "0m 00s"}
+                        </p>
+                        <p className="tnum text-[11px] font-semibold text-[var(--dim)]">
+                          {trueHourly != null ? `${fmt(trueHourly)}/hr today` : "Tap Start when riding"}
+                        </p>
+                      </div>
                     </div>
-                    <p className="tnum mt-1 text-base font-extrabold">
-                      {activeShiftStart
-                        ? formatDuration(nowMs - activeShiftStart)
-                        : todayShiftMs > 0
-                          ? formatDuration(todayShiftMs)
-                          : "Not started"}
-                    </p>
-                    <p className="tnum text-[11px] font-semibold text-[var(--dim)]">
-                      {trueHourly != null ? `${fmt(trueHourly)}/hr today` : "Tap Start when riding"}
-                    </p>
+                    <button
+                      onClick={toggleShift}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold text-white shadow-sm ${
+                        activeShiftStart ? "bg-[var(--loss)]" : "bg-[var(--accent)]"
+                      }`}
+                    >
+                      {activeShiftStart ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                      {activeShiftStart ? "End" : "Start"}
+                    </button>
                   </div>
 
-                  <div className="rounded-2xl bg-[var(--surface)] p-3 shadow-sm">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="flex items-center gap-1.5 text-xs font-bold text-[var(--dim)]">
-                        <Wallet className="h-3.5 w-3.5" /> Wallet
-                      </span>
-                      <button
-                        onClick={() => {
-                          setWalletInput(String(Math.round(estimatedWallet)));
-                          setShowWalletEdit((v) => !v);
-                        }}
-                        className="rounded-lg bg-[var(--surface2)] px-2 py-1 text-[11px] font-extrabold"
-                      >
-                        Set / Top Up
-                      </button>
+                  <div className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--surface)] px-4 py-3 shadow-sm">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface2)] text-[var(--dim)]">
+                        <Wallet className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-[var(--dim)]">Wallet</p>
+                        <p className="tnum text-lg font-extrabold leading-tight" style={{ color: walletLow ? "var(--loss)" : "var(--text)" }}>
+                          {fmtSigned(estimatedWallet)}
+                        </p>
+                        <p className="text-[11px] font-semibold text-[var(--dim)]">
+                          {walletLow ? "Low balance — top up soon" : "Estimated inDrive balance"}
+                        </p>
+                      </div>
                     </div>
-                    <p className="tnum mt-1 text-base font-extrabold" style={{ color: walletLow ? "var(--loss)" : "var(--text)" }}>
-                      {fmtSigned(estimatedWallet)}
-                    </p>
-                    <p className="text-[11px] font-semibold text-[var(--dim)]">
-                      {walletLow ? "Low balance — top up soon" : "Estimated inDrive balance"}
-                    </p>
+                    <button
+                      onClick={() => {
+                        setWalletInput(String(Math.round(estimatedWallet)));
+                        setShowWalletEdit((v) => !v);
+                      }}
+                      className="shrink-0 rounded-full bg-[var(--surface2)] px-4 py-2 text-xs font-extrabold"
+                    >
+                      Set / Top Up
+                    </button>
                   </div>
                 </div>
 
@@ -745,8 +753,7 @@ export function App() {
               </div>
 
               <div className="lg:col-span-5">
-                {/* Last 7 days strip */}
-                <h2 className="mt-6 text-lg font-extrabold lg:mt-0">Last 7 Days</h2>
+                {/* Profit Chart Card (7D / 30D / All / Custom) */}
                 <WeekStrip data={data} settings={s} />
               </div>
             </div>
@@ -963,34 +970,126 @@ function ExpenseRow({ e, onEdit, onDelete }: { e: Expense; onEdit: () => void; o
 }
 
 function WeekStrip({ data, settings }: { data: Data; settings: Settings }) {
+  const [range, setRange] = useState<"7d" | "30d" | "all" | "custom">("7d");
+  const today = todayStr();
+  const [fromDate, setFromDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
+  const [toDate, setToDate] = useState(today);
+
   const days = useMemo(() => {
     const out: { label: string; net: number }[] = [];
-    for (let i = 6; i >= 0; i--) {
+    if (range === "all") {
+      // Group by month for All Time
+      const map = new Map<string, number>();
+      for (const r of data.rides) {
+        const mk = monthKey(r.ride_date);
+        map.set(mk, (map.get(mk) ?? 0) + calcRide(r, settings).net);
+      }
+      for (const e of data.expenses) {
+        const mk = monthKey(e.expense_date);
+        map.set(mk, (map.get(mk) ?? 0) - e.amount);
+      }
+      const keys = [...map.keys()].sort();
+      if (keys.length === 0) {
+        return [{ label: monthKey(today).slice(2), net: 0 }];
+      }
+      return keys.slice(-12).map((k) => ({ label: k.slice(2), net: map.get(k) ?? 0 }));
+    }
+
+    if (range === "custom") {
+      const start = new Date(`${fromDate}T00:00:00`);
+      const end = new Date(`${toDate}T00:00:00`);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) {
+        return out;
+      }
+      const diffDays = Math.min(31, Math.round((end.getTime() - start.getTime()) / 86400000) + 1);
+      for (let i = 0; i < diffDays; i++) {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        const rides = data.rides.filter((r) => r.ride_date === ds);
+        const exp = data.expenses.filter((e) => e.expense_date === ds).reduce((a, e) => a + e.amount, 0);
+        const net = rides.reduce((a, r) => a + calcRide(r, settings).net, 0) - exp;
+        out.push({ label: `${d.getDate()}/${d.getMonth() + 1}`, net });
+      }
+      return out;
+    }
+
+    const count = range === "30d" ? 30 : 7;
+    for (let i = count - 1; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
       const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const rides = data.rides.filter((r) => r.ride_date === ds);
       const exp = data.expenses.filter((e) => e.expense_date === ds).reduce((a, e) => a + e.amount, 0);
       const net = rides.reduce((a, r) => a + calcRide(r, settings).net, 0) - exp;
-      out.push({ label: d.toLocaleDateString("en-GB", { weekday: "narrow" }), net });
+      const label = range === "7d" ? d.toLocaleDateString("en-GB", { weekday: "short" }) : `${d.getDate()}`;
+      out.push({ label, net });
     }
     return out;
-  }, [data, settings]);
+  }, [data, settings, range, fromDate, toDate, today]);
+
   const max = Math.max(100, ...days.map((d) => Math.abs(d.net)));
+  const title =
+    range === "7d" ? "Last 7 Days" : range === "30d" ? "Last 30 Days" : range === "all" ? "All Time" : "Custom Range";
+
   return (
-    <div className="mt-2 flex items-end gap-2 rounded-2xl bg-[var(--surface)] p-4 shadow-sm" aria-label="Last 7 days profit chart">
-      {days.map((d, i) => (
-        <div key={i} className="flex flex-1 flex-col items-center gap-1">
-          <p className="tnum text-[10px] font-bold">{d.net !== 0 ? Math.round(d.net) : ""}</p>
-          <div className="flex h-20 w-full items-end rounded-md bg-[var(--surface2)]">
-            <div
-              className="w-full rounded-md"
-              style={{ height: `${Math.max(4, (Math.abs(d.net) / max) * 100)}%`, background: d.net < 0 ? "var(--loss)" : "var(--accent)" }}
-            />
-          </div>
-          <p className="text-[11px] font-bold text-[var(--dim)]">{d.label}</p>
+    <div className="mt-6 rounded-2xl bg-[var(--surface)] p-4 shadow-sm lg:mt-0" aria-label="Profit chart">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1.5 text-base font-extrabold">
+          <BarChart3 className="h-4 w-4 text-[var(--dim)]" /> {title}
+        </h2>
+        <div className="flex rounded-full bg-[var(--surface2)] p-0.5 text-[11px] font-extrabold">
+          {(
+            [
+              { k: "7d", l: "7D" },
+              { k: "30d", l: "30D" },
+              { k: "all", l: "All" },
+              { k: "custom", l: "Custom" },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.k}
+              type="button"
+              onClick={() => setRange(opt.k)}
+              className={`min-h-0 rounded-full px-2.5 py-1 transition-colors ${
+                range === opt.k ? "bg-[var(--accent)] text-white" : "text-[var(--dim)]"
+              }`}
+            >
+              {opt.l}
+            </button>
+          ))}
         </div>
-      ))}
+      </div>
+
+      {range === "custom" && (
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={inputCls} aria-label="From date" />
+          <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={inputCls} aria-label="To date" />
+        </div>
+      )}
+
+      <div className="mt-3 flex items-end gap-1.5">
+        {days.map((d, i) => (
+          <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+            {days.length <= 12 && (
+              <p className="tnum text-[10px] font-bold">{d.net !== 0 ? Math.round(d.net) : ""}</p>
+            )}
+            <div className="flex h-24 w-full items-end rounded-md bg-[var(--surface2)]">
+              <div
+                className="w-full rounded-md"
+                style={{ height: `${Math.max(4, (Math.abs(d.net) / max) * 100)}%`, background: d.net < 0 ? "var(--loss)" : "var(--accent)" }}
+              />
+            </div>
+            {(days.length <= 12 || i % 5 === 0 || i === days.length - 1) && (
+              <p className="truncate text-[10px] font-bold text-[var(--dim)]">{d.label}</p>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
