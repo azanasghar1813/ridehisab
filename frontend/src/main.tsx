@@ -2,9 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { initTheme } from "./lib/theme";
 import { spaceView } from "./spaceTarget";
 import "./theme.css";
 import { Widget } from "./Widget";
+
+initTheme();
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {

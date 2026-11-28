@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Expense, type GetAllResponse, type Ride, type Settings } from "./api";
 import { RideCard } from "./components/RideCard";
 import { calcRide, fmt, fmtSigned, monthKey, prettyDate, todayStr, verdict } from "./lib/calc";
+import { getStoredTheme, setThemeMode, type ThemeMode } from "./lib/theme";
 import {
   DEFAULT_DATA,
   fetchAllWithOfflineFallback,
@@ -976,6 +977,7 @@ function HistoryTab({
 }
 
 function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; totalKm: number; onSaved: () => void }) {
+  const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme());
   const [petrol, setPetrol] = useState(String(settings.petrol_price));
   const [avg, setAvg] = useState(String(settings.bike_avg));
   const [comm, setComm] = useState(String(settings.commission_pct));
@@ -1028,6 +1030,45 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
       <p className="mt-1 text-sm text-[var(--dim)]">
         These rates are used for every ride. Changing a rate recalculates past rides too.
       </p>
+
+      <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm" aria-label="Appearance">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-extrabold">Appearance</h3>
+            <p className="text-xs text-[var(--dim)]">Choose Light, Dark, or match your phone</p>
+          </div>
+          <span className="rounded-full bg-[var(--surface2)] px-2.5 py-1 text-[11px] font-bold uppercase text-[var(--dim)]">
+            {theme}
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Theme mode">
+          {(
+            [
+              { k: "light", l: "☀️ Light" },
+              { k: "dark", l: "🌙 Dark" },
+              { k: "auto", l: "📱 Auto" },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.k}
+              type="button"
+              onClick={() => {
+                setTheme(t.k);
+                setThemeMode(t.k);
+              }}
+              aria-pressed={theme === t.k}
+              className={`rounded-2xl py-2.5 text-sm font-extrabold transition-colors ${
+                theme === t.k
+                  ? "bg-[var(--accent)] text-white shadow-sm"
+                  : "border border-[var(--border)] bg-[var(--surface2)] text-[var(--text)]"
+              }`}
+            >
+              {t.l}
+            </button>
+          ))}
+        </div>
+      </section>
+
       <form onSubmit={submit} className="mt-4 space-y-3 rounded-3xl bg-[var(--surface)] p-4 shadow-sm" aria-label="Settings form">
         <div>
           <label className={labelCls} htmlFor="st-petrol">Petrol Price (Rs / litre)</label>
