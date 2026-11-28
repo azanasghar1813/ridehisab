@@ -102,44 +102,46 @@ export function AnalysisTab({ data, settings }: { data: GetAllResponse; settings
           : "Last 14 Days Net Profit";
 
   return (
-    <main className="mx-auto max-w-2xl px-4 pt-4">
-      <h2 className="text-2xl font-extrabold">Analysis</h2>
+    <main className="mx-auto max-w-2xl px-4 pt-4 lg:max-w-6xl lg:px-8 lg:py-8">
+      <div className="lg:flex lg:items-center lg:justify-between">
+        <h2 className="text-2xl font-extrabold">Analysis</h2>
 
-      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Analysis time range">
-        {WINDOWS.map((w) => (
-          <button
-            key={w.k}
-            onClick={() => setWin(w.k)}
-            aria-pressed={win === w.k}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
-              win === w.k ? "bg-[var(--accent)] text-white" : "bg-[var(--surface)] text-[var(--dim)] border border-[var(--border)]"
-            }`}
-          >
-            {w.l}
-          </button>
-        ))}
+        <div className="mt-3 flex flex-wrap gap-2 lg:mt-0" role="group" aria-label="Analysis time range">
+          {WINDOWS.map((w) => (
+            <button
+              key={w.k}
+              onClick={() => setWin(w.k)}
+              aria-pressed={win === w.k}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
+                win === w.k ? "bg-[var(--accent)] text-white" : "bg-[var(--surface)] text-[var(--dim)] border border-[var(--border)]"
+              }`}
+            >
+              {w.l}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm" aria-label={chartTitle}>
-        <h3 className="font-extrabold">{chartTitle}</h3>
-        <div className="mt-2 h-52">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chart} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
-              <XAxis dataKey="day" tick={{ fontSize: 10 }} interval={win === "30d" ? 3 : 1} />
-              <Tooltip formatter={(v) => [fmt(Number(v ?? 0)), "Net"]} />
-              <Bar dataKey="net" radius={[4, 4, 0, 0]}>
-                {chart.map((d, i) => (
-                  <Cell key={i} fill={d.net < 0 ? "#DC2626" : "#65A30D"} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
+      <div className="lg:mt-6 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">
+        <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm lg:col-span-7 lg:mt-0 lg:p-6" aria-label={chartTitle}>
+          <h3 className="font-extrabold">{chartTitle}</h3>
+          <div className="mt-2 h-52 lg:h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chart} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
+                <XAxis dataKey="day" tick={{ fontSize: 10 }} interval={win === "30d" ? 3 : 1} />
+                <Tooltip formatter={(v) => [fmt(Number(v ?? 0)), "Net"]} />
+                <Bar dataKey="net" radius={[4, 4, 0, 0]}>
+                  {chart.map((d, i) => (
+                    <Cell key={i} fill={d.net < 0 ? "#DC2626" : "#65A30D"} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
 
-      {stats ? (
-        <>
-          <section className="mt-4 grid grid-cols-2 gap-3" aria-label="Overall stats">
+        {stats ? (
+          <section className="mt-4 grid grid-cols-2 gap-3 lg:col-span-5 lg:mt-0" aria-label="Overall stats">
             {[
               { l: "Total Rides", v: String(stats.total) },
               { l: "Loss Rides", v: `${stats.lossCount}` },
@@ -154,18 +156,25 @@ export function AnalysisTab({ data, settings }: { data: GetAllResponse; settings
               </div>
             ))}
           </section>
-          <section className="mt-4 space-y-2">
+        ) : (
+          <div className="mt-4 rounded-2xl bg-[var(--surface)] p-6 text-center shadow-sm lg:col-span-5 lg:mt-0">
+            <p className="font-bold">No rides in this period</p>
+            <p className="text-sm text-[var(--dim)]">Select another period or add rides from the Home tab.</p>
+          </div>
+        )}
+      </div>
+
+      {stats && (
+        <section className="mt-4 grid gap-4 md:grid-cols-2 lg:mt-6">
+          <div className="space-y-2">
             <h3 className="font-extrabold">Best Ride</h3>
             <RideCard ride={stats.best.r} settings={settings} />
+          </div>
+          <div className="space-y-2">
             <h3 className="font-extrabold">Worst Ride</h3>
             <RideCard ride={stats.worst.r} settings={settings} />
-          </section>
-        </>
-      ) : (
-        <div className="mt-4 rounded-2xl bg-[var(--surface)] p-6 text-center shadow-sm">
-          <p className="font-bold">No rides in this period</p>
-          <p className="text-sm text-[var(--dim)]">Select another period or add rides from the Home tab.</p>
-        </div>
+          </div>
+        </section>
       )}
 
       {expByCat.length > 0 && (

@@ -151,320 +151,383 @@ export function App() {
   const oilPct = Math.min(100, (kmSinceOil / oilInterval) * 100);
   const oilDue = kmSinceOil >= oilInterval;
 
+  const navItems = [
+    { k: "hisab", l: "Home", i: "🏠" },
+    { k: "tareekh", l: "History", i: "📋" },
+    { k: "tajziya", l: "Analysis", i: "📊" },
+    { k: "settings", l: "Settings", i: "⚙️" },
+  ] as const;
+
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pb-28 pt-safe">
-      {(!online || pendingCount > 0 || isSyncing) && (
-        <div className="mx-auto max-w-2xl px-4 pt-3">
-          <div
-            className={`flex items-center justify-between rounded-2xl px-3.5 py-2 text-xs font-bold ${
-              !online
-                ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                : "bg-lime-100 text-lime-900 dark:bg-lime-950 dark:text-lime-200"
-            }`}
-            role="status"
-          >
-            <span>
-              {!online
-                ? `📡 Offline Mode — Saved on phone${pendingCount > 0 ? ` (${pendingCount} pending)` : ""}`
-                : isSyncing
-                  ? `🔄 Syncing ${pendingCount} change${pendingCount === 1 ? "" : "s"}…`
-                  : `⏳ ${pendingCount} change${pendingCount === 1 ? "" : "s"} waiting to sync`}
-            </span>
-            {online && pendingCount > 0 && !isSyncing && (
-              <button
-                onClick={() => void runSync()}
-                className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-extrabold text-white"
-              >
-                Sync Now
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-      {tab === "hisab" && (
-        <main className="mx-auto max-w-2xl px-4 pt-4">
-          {/* HERO */}
-          <section className="rounded-3xl p-5" style={{ background: "var(--hero-bg)", color: "var(--hero-text)" }} aria-label="Today's summary">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest" style={{ color: "var(--hero-dim)" }}>
-                  Today's Net Profit · {prettyDate(today)}
-                </p>
-                <p className="tnum mt-1 text-5xl font-extrabold" style={{ color: todayFinal < 0 ? "#F87171" : "var(--hero-lime)" }}>
-                  {fmtSigned(todayFinal)}
-                </p>
-              </div>
-              <div className="rounded-2xl bg-white/10 px-3 py-2 text-right">
-                <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--hero-dim)" }}>
-                  Cash in Hand
-                </p>
-                <p className="tnum text-base font-extrabold" style={{ color: "var(--hero-text)" }}>
-                  {fmtSigned(todayCashInHand)}
-                </p>
-              </div>
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pb-28 pt-safe lg:flex lg:pb-0">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[var(--border)] lg:bg-[var(--surface)] lg:p-5 lg:sticky lg:top-0 lg:h-screen">
+        <div>
+          <div className="flex items-center gap-3 px-2 pb-6 border-b border-[var(--border)]">
+            <img src="/icon.webp" alt="RideHisab" className="h-10 w-10 rounded-xl object-cover shadow-sm" />
+            <div>
+              <h1 className="text-lg font-extrabold leading-tight">RideHisab</h1>
+              <p className="text-xs font-semibold text-[var(--dim)]">Bike Profit Tracker</p>
             </div>
-            <p className="mt-1 text-sm" style={{ color: "var(--hero-dim)" }}>
-              Fare − commission − petrol (incl. pickup km) − expenses
-            </p>
-            <div className="mt-4 grid grid-cols-4 gap-2 text-center">
-              {[
-                { l: "Total Fare", v: fmt(tSum.fare) },
-                { l: "Commission", v: `−${fmt(tSum.comm)}` },
-                { l: "Petrol", v: `−${fmt(tSum.fuel)}` },
-                { l: "Expenses", v: `−${fmt(todayExpTotal)}` },
-              ].map((x) => (
-                <div key={x.l} className="rounded-xl bg-white/5 px-1 py-2">
-                  <p className="tnum text-[13px] font-bold">{x.v}</p>
-                  <p className="text-[11px]" style={{ color: "var(--hero-dim)" }}>
-                    {x.l}
+          </div>
+
+          <nav className="mt-5 space-y-1.5" aria-label="Desktop navigation">
+            {navItems.map((t) => (
+              <button
+                key={t.k}
+                onClick={() => setTab(t.k)}
+                aria-current={tab === t.k ? "page" : undefined}
+                className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-extrabold transition-colors ${
+                  tab === t.k
+                    ? "bg-[var(--accent)] text-white shadow-sm"
+                    : "text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"
+                }`}
+              >
+                <span className="text-lg" aria-hidden>{t.i}</span>
+                {t.l}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        <div className="rounded-2xl bg-[var(--surface2)] p-3 text-xs font-bold">
+          {!online ? (
+            <p className="text-amber-700 dark:text-amber-300">📡 Offline Mode{pendingCount > 0 ? ` · ${pendingCount} pending` : ""}</p>
+          ) : isSyncing ? (
+            <p className="text-[var(--profit)]">🔄 Syncing {pendingCount}…</p>
+          ) : pendingCount > 0 ? (
+            <div className="flex items-center justify-between gap-2">
+              <span>⏳ {pendingCount} pending</span>
+              <button onClick={() => void runSync()} className="rounded-lg bg-[var(--accent)] px-2 py-1 text-[11px] font-extrabold text-white">
+                Sync
+              </button>
+            </div>
+          ) : (
+            <p className="text-[var(--dim)]">🟢 Online · Synced</p>
+          )}
+        </div>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        {(!online || pendingCount > 0 || isSyncing) && (
+          <div className="mx-auto max-w-2xl px-4 pt-3 lg:hidden">
+            <div
+              className={`flex items-center justify-between rounded-2xl px-3.5 py-2 text-xs font-bold ${
+                !online
+                  ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                  : "bg-lime-100 text-lime-900 dark:bg-lime-950 dark:text-lime-200"
+              }`}
+              role="status"
+            >
+              <span>
+                {!online
+                  ? `📡 Offline Mode — Saved on phone${pendingCount > 0 ? ` (${pendingCount} pending)` : ""}`
+                  : isSyncing
+                    ? `🔄 Syncing ${pendingCount} change${pendingCount === 1 ? "" : "s"}…`
+                    : `⏳ ${pendingCount} change${pendingCount === 1 ? "" : "s"} waiting to sync`}
+              </span>
+              {online && pendingCount > 0 && !isSyncing && (
+                <button
+                  onClick={() => void runSync()}
+                  className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-extrabold text-white"
+                >
+                  Sync Now
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {tab === "hisab" && (
+          <main className="mx-auto max-w-2xl px-4 pt-4 lg:max-w-6xl lg:px-8 lg:py-8">
+            <div className="lg:grid lg:grid-cols-12 lg:gap-6 lg:items-stretch">
+              {/* HERO */}
+              <section className="rounded-3xl p-5 lg:col-span-7 lg:flex lg:flex-col lg:justify-between lg:p-6" style={{ background: "var(--hero-bg)", color: "var(--hero-text)" }} aria-label="Today's summary">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-widest" style={{ color: "var(--hero-dim)" }}>
+                        Today's Net Profit · {prettyDate(today)}
+                      </p>
+                      <p className="tnum mt-1 text-5xl font-extrabold" style={{ color: todayFinal < 0 ? "#F87171" : "var(--hero-lime)" }}>
+                        {fmtSigned(todayFinal)}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-white/10 px-3 py-2 text-right">
+                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--hero-dim)" }}>
+                        Cash in Hand
+                      </p>
+                      <p className="tnum text-base font-extrabold" style={{ color: "var(--hero-text)" }}>
+                        {fmtSigned(todayCashInHand)}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="mt-1 text-sm" style={{ color: "var(--hero-dim)" }}>
+                    Fare − commission − petrol (incl. pickup km) − expenses
+                  </p>
+                  <div className="mt-4 grid grid-cols-4 gap-2 text-center">
+                    {[
+                      { l: "Total Fare", v: fmt(tSum.fare) },
+                      { l: "Commission", v: `−${fmt(tSum.comm)}` },
+                      { l: "Petrol", v: `−${fmt(tSum.fuel)}` },
+                      { l: "Expenses", v: `−${fmt(todayExpTotal)}` },
+                    ].map((x) => (
+                      <div key={x.l} className="rounded-xl bg-white/5 px-1 py-2">
+                        <p className="tnum text-[13px] font-bold">{x.v}</p>
+                        <p className="text-[11px]" style={{ color: "var(--hero-dim)" }}>
+                          {x.l}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-4">
+                  <div className="flex items-baseline justify-between">
+                    <p className="text-sm font-bold">Monthly Target · {fmt(s.monthly_target)}</p>
+                    <p className="tnum text-sm font-extrabold" style={{ color: "#F5B544" }}>
+                      {targetPct.toFixed(0)}%
+                    </p>
+                  </div>
+                  <div
+                    className="mt-2 h-3 overflow-hidden rounded-full bg-white/10"
+                    role="progressbar"
+                    aria-valuenow={Math.round(targetPct)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Monthly target progress"
+                  >
+                    <div className="h-full rounded-full" style={{ width: `${targetPct}%`, background: "#F5B544" }} />
+                  </div>
+                  <p className="mt-2 text-[13px]" style={{ color: "var(--hero-dim)" }}>
+                    This month so far <b style={{ color: "var(--hero-text)" }}>{fmtSigned(monthFinal)}</b>
+                    {remaining > 0 ? (
+                      <>
+                        {" "}
+                        · Remaining <b style={{ color: "var(--hero-text)" }}>{fmt(remaining)}</b> · ~{fmt(perDayNeeded)}/day needed
+                      </>
+                    ) : (
+                      <> · Target achieved! 🎉</>
+                    )}
                   </p>
                 </div>
-              ))}
-            </div>
-            <div className="mt-4">
-              <div className="flex items-baseline justify-between">
-                <p className="text-sm font-bold">Monthly Target · {fmt(s.monthly_target)}</p>
-                <p className="tnum text-sm font-extrabold" style={{ color: "#F5B544" }}>
-                  {targetPct.toFixed(0)}%
-                </p>
-              </div>
-              <div
-                className="mt-2 h-3 overflow-hidden rounded-full bg-white/10"
-                role="progressbar"
-                aria-valuenow={Math.round(targetPct)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Monthly target progress"
-              >
-                <div className="h-full rounded-full" style={{ width: `${targetPct}%`, background: "#F5B544" }} />
-              </div>
-              <p className="mt-2 text-[13px]" style={{ color: "var(--hero-dim)" }}>
-                This month so far <b style={{ color: "var(--hero-text)" }}>{fmtSigned(monthFinal)}</b>
-                {remaining > 0 ? (
-                  <>
-                    {" "}
-                    · Remaining <b style={{ color: "var(--hero-text)" }}>{fmt(remaining)}</b> · ~{fmt(perDayNeeded)}/day needed
-                  </>
-                ) : (
-                  <> · Target achieved! 🎉</>
-                )}
-              </p>
-            </div>
-          </section>
+              </section>
 
-          {/* Quick stats */}
-          <section className="mt-4 grid grid-cols-3 gap-3" aria-label="Monthly stats">
-            {[
-              { l: "Month Rides", v: String(monthRides.length) },
-              { l: "Total KM (Month)", v: `${Math.round(mSum.km)} km` },
-              { l: "Today's Rides", v: String(todayRides.length) },
-            ].map((x) => (
-              <div key={x.l} className="rounded-2xl bg-[var(--surface)] p-3 text-center shadow-sm">
-                <p className="tnum text-xl font-extrabold">{x.v}</p>
-                <p className="text-[11px] font-bold text-[var(--dim)]">{x.l}</p>
-              </div>
-            ))}
-          </section>
+              {/* Right Column on Laptop: Quick Stats + Oil Change + Actions */}
+              <div className="lg:col-span-5 lg:flex lg:flex-col lg:justify-between">
+                {/* Quick stats */}
+                <section className="mt-4 grid grid-cols-3 gap-3 lg:mt-0" aria-label="Monthly stats">
+                  {[
+                    { l: "Month Rides", v: String(monthRides.length) },
+                    { l: "Total KM (Month)", v: `${Math.round(mSum.km)} km` },
+                    { l: "Today's Rides", v: String(todayRides.length) },
+                  ].map((x) => (
+                    <div key={x.l} className="rounded-2xl bg-[var(--surface)] p-3 text-center shadow-sm lg:p-4">
+                      <p className="tnum text-xl font-extrabold lg:text-2xl">{x.v}</p>
+                      <p className="text-[11px] font-bold text-[var(--dim)]">{x.l}</p>
+                    </div>
+                  ))}
+                </section>
 
-          {/* Oil change reminder bar */}
-          <section className="mt-3 rounded-2xl bg-[var(--surface)] px-4 py-3 shadow-sm" aria-label="Oil change tracker">
-            <div className="flex items-center justify-between text-xs font-bold">
-              <span>🛢️ Oil Change ({Math.round(kmSinceOil)} / {oilInterval} km)</span>
-              <span className={oilDue ? "text-[var(--loss)]" : "text-[var(--dim)]"}>
-                {oilDue ? "Oil change due!" : `${Math.max(0, Math.round(oilInterval - kmSinceOil))} km left`}
-              </span>
-            </div>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--surface2)]">
-              <div
-                className="h-full rounded-full"
-                style={{ width: `${oilPct}%`, background: oilDue ? "var(--loss)" : oilPct >= 80 ? "var(--amber)" : "var(--accent)" }}
-              />
-            </div>
-          </section>
+                {/* Oil change reminder bar */}
+                <section className="mt-3 rounded-2xl bg-[var(--surface)] px-4 py-3 shadow-sm lg:mt-0 lg:py-4" aria-label="Oil change tracker">
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span>🛢️ Oil Change ({Math.round(kmSinceOil)} / {oilInterval} km)</span>
+                    <span className={oilDue ? "text-[var(--loss)]" : "text-[var(--dim)]"}>
+                      {oilDue ? "Oil change due!" : `${Math.max(0, Math.round(oilInterval - kmSinceOil))} km left`}
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-[var(--surface2)]">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${oilPct}%`, background: oilDue ? "var(--loss)" : oilPct >= 80 ? "var(--amber)" : "var(--accent)" }}
+                    />
+                  </div>
+                </section>
 
-          {/* Actions */}
-          <div className="mt-4 grid grid-cols-3 gap-2.5">
-            <button
-              onClick={() => {
-                setEditingRide(null);
-                setShowRideForm(true);
-                setShowExpForm(false);
-                setShowChecker(false);
-              }}
-              className="rounded-2xl bg-[var(--accent)] py-3.5 text-base font-extrabold text-white shadow"
-              aria-label="Add new ride"
-            >
-              + Ride
-            </button>
-            <button
-              onClick={() => {
-                setEditingExp(null);
-                setShowExpForm(true);
-                setShowRideForm(false);
-                setShowChecker(false);
-              }}
-              className="rounded-2xl bg-[var(--surface)] py-3.5 text-base font-extrabold shadow-sm border border-[var(--border)]"
-              aria-label="Add expense"
-            >
-              + Expense
-            </button>
-            <button
-              onClick={() => {
-                setShowChecker((v) => !v);
-                setShowRideForm(false);
-                setShowExpForm(false);
-              }}
-              className={`rounded-2xl py-3.5 text-base font-extrabold shadow-sm border ${
-                showChecker ? "border-[var(--accent)] bg-lime-50 text-[var(--accent-strong)] dark:bg-lime-950" : "border-[var(--border)] bg-[var(--surface)]"
-              }`}
-              aria-label="Quick ride check"
-            >
-              🔍 Check
-            </button>
-          </div>
-
-          {showChecker && (
-            <QuickChecker
-              settings={s}
-              onClose={() => setShowChecker(false)}
-              onSaved={() => {
-                setShowChecker(false);
-                invalidate();
-              }}
-            />
-          )}
-
-          {showRideForm && (
-            <RideForm
-              settings={s}
-              editing={editingRide}
-              onClose={() => {
-                setShowRideForm(false);
-                setEditingRide(null);
-              }}
-              onSaved={() => {
-                setShowRideForm(false);
-                setEditingRide(null);
-                invalidate();
-              }}
-            />
-          )}
-          {showExpForm && (
-            <ExpenseForm
-              editing={editingExp}
-              onClose={() => {
-                setShowExpForm(false);
-                setEditingExp(null);
-              }}
-              onSaved={() => {
-                setShowExpForm(false);
-                setEditingExp(null);
-                invalidate();
-              }}
-            />
-          )}
-
-          {/* Today rides */}
-          <h2 className="mt-6 text-lg font-extrabold">Today's Rides</h2>
-          {todayRides.length === 0 && !showRideForm && (
-            <div className="mt-2 rounded-2xl bg-[var(--surface)] p-5 text-center shadow-sm">
-              <p className="text-4xl" aria-hidden>
-                🏍️
-              </p>
-              <p className="mt-2 font-bold">No rides added today</p>
-              <p className="text-sm text-[var(--dim)]">
-                Tap <b>+ Ride</b> after your first trip — enter fare, km, and time to see your real profit.
-              </p>
-            </div>
-          )}
-          <div className="mt-2 space-y-2">
-            {todayRides.map((r) => (
-              <RideCard
-                key={r.id}
-                ride={r}
-                settings={s}
-                onEdit={() => {
-                  setEditingRide(r);
-                  setShowRideForm(true);
-                  setShowExpForm(false);
-                }}
-                onDelete={() => delRide.mutate(r.id)}
-              />
-            ))}
-          </div>
-
-          {todayExp.length > 0 && (
-            <>
-              <h2 className="mt-6 text-lg font-extrabold">Today's Expenses</h2>
-              <div className="mt-2 space-y-2">
-                {todayExp.map((e) => (
-                  <ExpenseRow
-                    key={e.id}
-                    e={e}
-                    onEdit={() => {
-                      setEditingExp(e);
+                {/* Actions */}
+                <div className="mt-4 grid grid-cols-3 gap-2.5 lg:mt-0">
+                  <button
+                    onClick={() => {
+                      setEditingRide(null);
+                      setShowRideForm(true);
+                      setShowExpForm(false);
+                      setShowChecker(false);
+                    }}
+                    className="rounded-2xl bg-[var(--accent)] py-3.5 text-base font-extrabold text-white shadow lg:py-4"
+                    aria-label="Add new ride"
+                  >
+                    + Ride
+                  </button>
+                  <button
+                    onClick={() => {
+                      setEditingExp(null);
                       setShowExpForm(true);
                       setShowRideForm(false);
+                      setShowChecker(false);
                     }}
-                    onDelete={() => delExp.mutate(e.id)}
-                  />
-                ))}
+                    className="rounded-2xl bg-[var(--surface)] py-3.5 text-base font-extrabold shadow-sm border border-[var(--border)] lg:py-4"
+                    aria-label="Add expense"
+                  >
+                    + Expense
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowChecker((v) => !v);
+                      setShowRideForm(false);
+                      setShowExpForm(false);
+                    }}
+                    className={`rounded-2xl py-3.5 text-base font-extrabold shadow-sm border lg:py-4 ${
+                      showChecker ? "border-[var(--accent)] bg-lime-50 text-[var(--accent-strong)] dark:bg-lime-950" : "border-[var(--border)] bg-[var(--surface)]"
+                    }`}
+                    aria-label="Quick ride check"
+                  >
+                    🔍 Check
+                  </button>
+                </div>
               </div>
-            </>
-          )}
-
-          {/* Last 7 days strip */}
-          <h2 className="mt-6 text-lg font-extrabold">Last 7 Days</h2>
-          <WeekStrip data={data} settings={s} />
-        </main>
-      )}
-
-      {tab === "tareekh" && (
-        <HistoryTab
-          data={data}
-          settings={s}
-          onEditRide={(r) => {
-            setEditingRide(r);
-            setShowRideForm(true);
-            setShowExpForm(false);
-            setTab("hisab");
-          }}
-          onEditExp={(e) => {
-            setEditingExp(e);
-            setShowExpForm(true);
-            setShowRideForm(false);
-            setTab("hisab");
-          }}
-          onDeleteRide={(id) => delRide.mutate(id)}
-          onDeleteExp={(id) => delExp.mutate(id)}
-        />
-      )}
-
-      {tab === "tajziya" && (
-        <Suspense
-          fallback={
-            <div className="mx-auto max-w-2xl px-4 pt-10 text-center font-bold text-[var(--dim)]">
-              Loading analysis…
             </div>
-          }
-        >
-          <AnalysisTab data={data} settings={s} />
-        </Suspense>
-      )}
 
-      {tab === "settings" && <SettingsTab settings={s} totalKm={allKm} onSaved={invalidate} />}
+            {showChecker && (
+              <QuickChecker
+                settings={s}
+                onClose={() => setShowChecker(false)}
+                onSaved={() => {
+                  setShowChecker(false);
+                  invalidate();
+                }}
+              />
+            )}
 
-      {/* Bottom nav */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)] pb-safe" aria-label="Main">
+            {showRideForm && (
+              <RideForm
+                settings={s}
+                editing={editingRide}
+                onClose={() => {
+                  setShowRideForm(false);
+                  setEditingRide(null);
+                }}
+                onSaved={() => {
+                  setShowRideForm(false);
+                  setEditingRide(null);
+                  invalidate();
+                }}
+              />
+            )}
+            {showExpForm && (
+              <ExpenseForm
+                editing={editingExp}
+                onClose={() => {
+                  setShowExpForm(false);
+                  setEditingExp(null);
+                }}
+                onSaved={() => {
+                  setShowExpForm(false);
+                  setEditingExp(null);
+                  invalidate();
+                }}
+              />
+            )}
+
+            <div className="lg:mt-8 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">
+              <div className="lg:col-span-7">
+                {/* Today rides */}
+                <h2 className="mt-6 text-lg font-extrabold lg:mt-0">Today's Rides</h2>
+                {todayRides.length === 0 && !showRideForm && (
+                  <div className="mt-2 rounded-2xl bg-[var(--surface)] p-5 text-center shadow-sm">
+                    <p className="text-4xl" aria-hidden>
+                      🏍️
+                    </p>
+                    <p className="mt-2 font-bold">No rides added today</p>
+                    <p className="text-sm text-[var(--dim)]">
+                      Tap <b>+ Ride</b> after your first trip — enter fare, km, and time to see your real profit.
+                    </p>
+                  </div>
+                )}
+                <div className="mt-2 space-y-2">
+                  {todayRides.map((r) => (
+                    <RideCard
+                      key={r.id}
+                      ride={r}
+                      settings={s}
+                      onEdit={() => {
+                        setEditingRide(r);
+                        setShowRideForm(true);
+                        setShowExpForm(false);
+                      }}
+                      onDelete={() => delRide.mutate(r.id)}
+                    />
+                  ))}
+                </div>
+
+                {todayExp.length > 0 && (
+                  <>
+                    <h2 className="mt-6 text-lg font-extrabold">Today's Expenses</h2>
+                    <div className="mt-2 space-y-2">
+                      {todayExp.map((e) => (
+                        <ExpenseRow
+                          key={e.id}
+                          e={e}
+                          onEdit={() => {
+                            setEditingExp(e);
+                            setShowExpForm(true);
+                            setShowRideForm(false);
+                          }}
+                          onDelete={() => delExp.mutate(e.id)}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="lg:col-span-5">
+                {/* Last 7 days strip */}
+                <h2 className="mt-6 text-lg font-extrabold lg:mt-0">Last 7 Days</h2>
+                <WeekStrip data={data} settings={s} />
+              </div>
+            </div>
+          </main>
+        )}
+
+        {tab === "tareekh" && (
+          <HistoryTab
+            data={data}
+            settings={s}
+            onEditRide={(r) => {
+              setEditingRide(r);
+              setShowRideForm(true);
+              setShowExpForm(false);
+              setTab("hisab");
+            }}
+            onEditExp={(e) => {
+              setEditingExp(e);
+              setShowExpForm(true);
+              setShowRideForm(false);
+              setTab("hisab");
+            }}
+            onDeleteRide={(id) => delRide.mutate(id)}
+            onDeleteExp={(id) => delExp.mutate(id)}
+          />
+        )}
+
+        {tab === "tajziya" && (
+          <Suspense
+            fallback={
+              <div className="mx-auto max-w-2xl px-4 pt-10 text-center font-bold text-[var(--dim)] lg:max-w-6xl">
+                Loading analysis…
+              </div>
+            }
+          >
+            <AnalysisTab data={data} settings={s} />
+          </Suspense>
+        )}
+
+        {tab === "settings" && <SettingsTab settings={s} totalKm={allKm} onSaved={invalidate} />}
+      </div>
+
+      {/* Mobile Bottom nav */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)] pb-safe lg:hidden" aria-label="Main">
         <div className="mx-auto grid max-w-2xl grid-cols-4">
-          {(
-            [
-              { k: "hisab", l: "Home", i: "🏠" },
-              { k: "tareekh", l: "History", i: "📋" },
-              { k: "tajziya", l: "Analysis", i: "📊" },
-              { k: "settings", l: "Settings", i: "⚙️" },
-            ] as const
-          ).map((t) => (
+          {navItems.map((t) => (
             <button
               key={t.k}
               onClick={() => setTab(t.k)}
@@ -902,41 +965,51 @@ function HistoryTab({
   };
 
   return (
-    <main className="mx-auto max-w-2xl px-4 pt-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-2xl font-extrabold">History — Daily Record</h2>
-        {groups.length > 0 && (
-          <button
-            onClick={exportCsv}
-            className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-extrabold shadow-sm"
-          >
-            ⬇ CSV
-          </button>
-        )}
-      </div>
+    <main className="mx-auto max-w-2xl px-4 pt-4 lg:max-w-6xl lg:px-8 lg:py-8">
+      <div className="lg:flex lg:items-center lg:justify-between lg:gap-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-2xl font-extrabold">History — Daily Record</h2>
+          {groups.length > 0 && (
+            <button
+              onClick={exportCsv}
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-extrabold shadow-sm lg:hidden"
+            >
+              ⬇ CSV
+            </button>
+          )}
+        </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2.5">
-        <select
-          value={monthFilter}
-          onChange={(e) => setMonthFilter(e.target.value)}
-          className={inputCls}
-          aria-label="Filter by month"
-        >
-          <option value="all">All Months</option>
-          {months.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search route or expense…"
-          className={inputCls}
-          aria-label="Search history"
-        />
+        <div className="mt-3 grid grid-cols-2 gap-2.5 lg:mt-0 lg:flex lg:items-center">
+          <select
+            value={monthFilter}
+            onChange={(e) => setMonthFilter(e.target.value)}
+            className={`${inputCls} lg:w-44`}
+            aria-label="Filter by month"
+          >
+            <option value="all">All Months</option>
+            {months.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search route or expense…"
+            className={`${inputCls} lg:w-64`}
+            aria-label="Search history"
+          />
+          {groups.length > 0 && (
+            <button
+              onClick={exportCsv}
+              className="hidden lg:inline-flex items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-xs font-extrabold shadow-sm shrink-0"
+            >
+              ⬇ Export CSV
+            </button>
+          )}
+        </div>
       </div>
 
       {groups.length === 0 && (
@@ -961,7 +1034,7 @@ function HistoryTab({
                 Fare {fmt(fare)} · <span style={{ color: net < 0 ? "var(--loss)" : "var(--profit)" }}>Net {fmtSigned(net)}</span>
               </p>
             </div>
-            <div className="mt-2 space-y-2">
+            <div className="mt-2 grid gap-2 md:grid-cols-2">
               {g.rides.map((r) => (
                 <RideCard key={r.id} ride={r} settings={settings} onEdit={() => onEditRide(r)} onDelete={() => onDeleteRide(r.id)} />
               ))}
@@ -1025,51 +1098,69 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
   };
 
   return (
-    <main className="mx-auto max-w-2xl px-4 pt-4">
+    <main className="mx-auto max-w-2xl px-4 pt-4 lg:max-w-6xl lg:px-8 lg:py-8">
       <h2 className="text-2xl font-extrabold">Settings — Rates</h2>
       <p className="mt-1 text-sm text-[var(--dim)]">
         These rates are used for every ride. Changing a rate recalculates past rides too.
       </p>
 
-      <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm" aria-label="Appearance">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-extrabold">Appearance</h3>
-            <p className="text-xs text-[var(--dim)]">Choose Light, Dark, or match your phone</p>
-          </div>
-          <span className="rounded-full bg-[var(--surface2)] px-2.5 py-1 text-[11px] font-bold uppercase text-[var(--dim)]">
-            {theme}
-          </span>
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Theme mode">
-          {(
-            [
-              { k: "light", l: "☀️ Light" },
-              { k: "dark", l: "🌙 Dark" },
-              { k: "auto", l: "📱 Auto" },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.k}
-              type="button"
-              onClick={() => {
-                setTheme(t.k);
-                setThemeMode(t.k);
-              }}
-              aria-pressed={theme === t.k}
-              className={`rounded-2xl py-2.5 text-sm font-extrabold transition-colors ${
-                theme === t.k
-                  ? "bg-[var(--accent)] text-white shadow-sm"
-                  : "border border-[var(--border)] bg-[var(--surface2)] text-[var(--text)]"
-              }`}
-            >
-              {t.l}
-            </button>
-          ))}
-        </div>
-      </section>
+      <div className="mt-4 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">
+        <div className="space-y-4 lg:col-span-5 lg:order-2">
+          <section className="rounded-3xl bg-[var(--surface)] p-4 shadow-sm lg:p-5" aria-label="Appearance">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold">Appearance</h3>
+                <p className="text-xs text-[var(--dim)]">Choose Light, Dark, or match your phone</p>
+              </div>
+              <span className="rounded-full bg-[var(--surface2)] px-2.5 py-1 text-[11px] font-bold uppercase text-[var(--dim)]">
+                {theme}
+              </span>
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Theme mode">
+              {(
+                [
+                  { k: "light", l: "☀️ Light" },
+                  { k: "dark", l: "🌙 Dark" },
+                  { k: "auto", l: "📱 Auto" },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.k}
+                  type="button"
+                  onClick={() => {
+                    setTheme(t.k);
+                    setThemeMode(t.k);
+                  }}
+                  aria-pressed={theme === t.k}
+                  className={`rounded-2xl py-2.5 text-sm font-extrabold transition-colors ${
+                    theme === t.k
+                      ? "bg-[var(--accent)] text-white shadow-sm"
+                      : "border border-[var(--border)] bg-[var(--surface2)] text-[var(--text)]"
+                  }`}
+                >
+                  {t.l}
+                </button>
+              ))}
+            </div>
+          </section>
 
-      <form onSubmit={submit} className="mt-4 space-y-3 rounded-3xl bg-[var(--surface)] p-4 shadow-sm" aria-label="Settings form">
+          <section className="hidden rounded-3xl bg-[var(--surface)] p-5 shadow-sm lg:block">
+            <h3 className="font-extrabold">How is profit calculated?</h3>
+            <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-[var(--dim)]">
+              <li>
+                <b className="text-[var(--text)]">Net Profit</b> = Fare − Commission − Petrol − Expenses
+              </li>
+              <li>
+                <b className="text-[var(--text)]">Petrol</b> = (Ride KM + Pickup KM) × (Petrol Price ÷ Bike Average) — empty pickup km are included because nobody pays for them.
+              </li>
+              <li>
+                <b className="text-[var(--text)]">Good Ride</b> = at least Rs 22/km net. Rides under Rs 10/km usually lose money once time and fuel are counted.
+              </li>
+            </ul>
+          </section>
+        </div>
+
+        <form onSubmit={submit} className="mt-4 space-y-3 rounded-3xl bg-[var(--surface)] p-4 shadow-sm lg:col-span-7 lg:order-1 lg:mt-0 lg:p-6" aria-label="Settings form">
         <div>
           <label className={labelCls} htmlFor="st-petrol">Petrol Price (Rs / litre)</label>
           <input min={50} max={2000} step={1} required id="st-petrol" type="number" inputMode="numeric" className={inputCls} value={petrol} onChange={(e) => setPetrol(e.target.value)} aria-label="Petrol price per litre" />
@@ -1122,7 +1213,8 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
           {mut.isPending ? "Saving…" : "Save Settings"}
         </button>
       </form>
-      <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm">
+      </div>
+      <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm lg:hidden">
         <h3 className="font-extrabold">How is profit calculated?</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[var(--dim)]">
           <li>
