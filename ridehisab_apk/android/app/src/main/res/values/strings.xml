@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Reads inDrive ride offer fares and distances so RideHisab can show live net profit on a floating card.</string>
+</resources>
