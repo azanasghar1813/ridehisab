@@ -24,8 +24,8 @@ export function prettyDate(ds: string) {
   const y = new Date();
   y.setDate(y.getDate() - 1);
   const yStr = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, "0")}-${String(y.getDate()).padStart(2, "0")}`;
-  if (ds === today) return "Aaj";
-  if (ds === yStr) return "Kal";
+  if (ds === today) return "Today";
+  if (ds === yStr) return "Yesterday";
   return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 }
 
@@ -59,8 +59,8 @@ export function calcRide(
 }
 
 export function verdict(c: Calc): { label: string; good: boolean } {
-  if (c.net <= 0) return { label: "Ghaata", good: false };
-  if (c.perKm >= 22) return { label: "Achhi Ride", good: true };
-  if (c.perKm >= 10) return { label: "Theek Ride", good: true };
-  return { label: "Kamzor Ride", good: false };
+  if (c.net <= 0) return { label: "Loss", good: false };
+  if (c.perKm >= 22) return { label: "Good Ride", good: true };
+  if (c.perKm >= 10) return { label: "Okay Ride", good: true };
+  return { label: "Weak Ride", good: false };
 }

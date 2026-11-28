@@ -40,7 +40,7 @@ function readCachedData(): Data {
   }
 }
 
-const CATEGORIES = ["Petrol (extra)", "Oil Change", "Maintenance", "Mobile Load", "Khana / Chai", "Doosra"];
+const CATEGORIES = ["Petrol (Extra)", "Oil Change", "Maintenance", "Mobile Load", "Food / Tea", "Other"];
 
 const inputCls =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-base font-semibold text-[var(--text)] outline-none focus:border-[var(--accent)] tnum";
@@ -123,11 +123,11 @@ export function App() {
       {tab === "hisab" && (
         <main className="mx-auto max-w-2xl px-4 pt-4">
           {/* HERO */}
-          <section className="rounded-3xl p-5" style={{ background: "var(--hero-bg)", color: "var(--hero-text)" }} aria-label="Aaj ka hisab">
+          <section className="rounded-3xl p-5" style={{ background: "var(--hero-bg)", color: "var(--hero-text)" }} aria-label="Today's summary">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest" style={{ color: "var(--hero-dim)" }}>
-                  Aaj ka asal munafa · {prettyDate(today)}
+                  Today's Net Profit · {prettyDate(today)}
                 </p>
                 <p className="tnum mt-1 text-5xl font-extrabold" style={{ color: todayFinal < 0 ? "#F87171" : "var(--hero-lime)" }}>
                   {fmtSigned(todayFinal)}
@@ -135,7 +135,7 @@ export function App() {
               </div>
               <div className="rounded-2xl bg-white/10 px-3 py-2 text-right">
                 <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--hero-dim)" }}>
-                  Jeb mein Cash
+                  Cash in Hand
                 </p>
                 <p className="tnum text-base font-extrabold" style={{ color: "var(--hero-text)" }}>
                   {fmtSigned(todayCashInHand)}
@@ -143,14 +143,14 @@ export function App() {
               </div>
             </div>
             <p className="mt-1 text-sm" style={{ color: "var(--hero-dim)" }}>
-              Fare − commission − petrol (pickup km samet) − kharcha
+              Fare − commission − petrol (incl. pickup km) − expenses
             </p>
             <div className="mt-4 grid grid-cols-4 gap-2 text-center">
               {[
-                { l: "Kul Fare", v: fmt(tSum.fare) },
+                { l: "Total Fare", v: fmt(tSum.fare) },
                 { l: "Commission", v: `−${fmt(tSum.comm)}` },
                 { l: "Petrol", v: `−${fmt(tSum.fuel)}` },
-                { l: "Kharcha", v: `−${fmt(todayExpTotal)}` },
+                { l: "Expenses", v: `−${fmt(todayExpTotal)}` },
               ].map((x) => (
                 <div key={x.l} className="rounded-xl bg-white/5 px-1 py-2">
                   <p className="tnum text-[13px] font-bold">{x.v}</p>
@@ -162,7 +162,7 @@ export function App() {
             </div>
             <div className="mt-4">
               <div className="flex items-baseline justify-between">
-                <p className="text-sm font-bold">Mahine ka Target · {fmt(s.monthly_target)}</p>
+                <p className="text-sm font-bold">Monthly Target · {fmt(s.monthly_target)}</p>
                 <p className="tnum text-sm font-extrabold" style={{ color: "#F5B544" }}>
                   {targetPct.toFixed(0)}%
                 </p>
@@ -178,25 +178,25 @@ export function App() {
                 <div className="h-full rounded-full" style={{ width: `${targetPct}%`, background: "#F5B544" }} />
               </div>
               <p className="mt-2 text-[13px]" style={{ color: "var(--hero-dim)" }}>
-                Is mahine ab tak <b style={{ color: "var(--hero-text)" }}>{fmtSigned(monthFinal)}</b>
+                This month so far <b style={{ color: "var(--hero-text)" }}>{fmtSigned(monthFinal)}</b>
                 {remaining > 0 ? (
                   <>
                     {" "}
-                    · Baqi <b style={{ color: "var(--hero-text)" }}>{fmt(remaining)}</b> · Rozana ~{fmt(perDayNeeded)} chahiye
+                    · Remaining <b style={{ color: "var(--hero-text)" }}>{fmt(remaining)}</b> · ~{fmt(perDayNeeded)}/day needed
                   </>
                 ) : (
-                  <> · Target pura! 🎉</>
+                  <> · Target achieved! 🎉</>
                 )}
               </p>
             </div>
           </section>
 
           {/* Quick stats */}
-          <section className="mt-4 grid grid-cols-3 gap-3" aria-label="Is mahine ke stats">
+          <section className="mt-4 grid grid-cols-3 gap-3" aria-label="Monthly stats">
             {[
-              { l: "Is Mahine Rides", v: String(monthRides.length) },
-              { l: "Kul KM (mahina)", v: `${Math.round(mSum.km)} km` },
-              { l: "Aaj Rides", v: String(todayRides.length) },
+              { l: "Month Rides", v: String(monthRides.length) },
+              { l: "Total KM (Month)", v: `${Math.round(mSum.km)} km` },
+              { l: "Today's Rides", v: String(todayRides.length) },
             ].map((x) => (
               <div key={x.l} className="rounded-2xl bg-[var(--surface)] p-3 text-center shadow-sm">
                 <p className="tnum text-xl font-extrabold">{x.v}</p>
@@ -210,7 +210,7 @@ export function App() {
             <div className="flex items-center justify-between text-xs font-bold">
               <span>🛢️ Oil Change ({Math.round(kmSinceOil)} / {oilInterval} km)</span>
               <span className={oilDue ? "text-[var(--loss)]" : "text-[var(--dim)]"}>
-                {oilDue ? "Oil change zaroori!" : `${Math.max(0, Math.round(oilInterval - kmSinceOil))} km baqi`}
+                {oilDue ? "Oil change due!" : `${Math.max(0, Math.round(oilInterval - kmSinceOil))} km left`}
               </span>
             </div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--surface2)]">
@@ -231,7 +231,7 @@ export function App() {
                 setShowChecker(false);
               }}
               className="rounded-2xl bg-[var(--accent)] py-3.5 text-base font-extrabold text-white shadow"
-              aria-label="Nayi ride daalo"
+              aria-label="Add new ride"
             >
               + Ride
             </button>
@@ -243,9 +243,9 @@ export function App() {
                 setShowChecker(false);
               }}
               className="rounded-2xl bg-[var(--surface)] py-3.5 text-base font-extrabold shadow-sm border border-[var(--border)]"
-              aria-label="Kharcha daalo"
+              aria-label="Add expense"
             >
-              + Kharcha
+              + Expense
             </button>
             <button
               onClick={() => {
@@ -256,7 +256,7 @@ export function App() {
               className={`rounded-2xl py-3.5 text-base font-extrabold shadow-sm border ${
                 showChecker ? "border-[var(--accent)] bg-lime-50 text-[var(--accent-strong)] dark:bg-lime-950" : "border-[var(--border)] bg-[var(--surface)]"
               }`}
-              aria-label="Ride check karo"
+              aria-label="Quick ride check"
             >
               🔍 Check
             </button>
@@ -266,15 +266,6 @@ export function App() {
             <QuickChecker
               settings={s}
               onClose={() => setShowChecker(false)}
-              onAccept={(fare, tripKm, pickupKm) => {
-                setShowChecker(false);
-                setEditingRide(null);
-                setShowRideForm(true);
-                // Pre-fill handled via initialValues prop? Keep clean via key/state
-                void fare;
-                void tripKm;
-                void pickupKm;
-              }}
               onSaved={() => {
                 setShowChecker(false);
                 invalidate();
@@ -313,15 +304,15 @@ export function App() {
           )}
 
           {/* Today rides */}
-          <h2 className="mt-6 text-lg font-extrabold">Aaj ki Rides</h2>
+          <h2 className="mt-6 text-lg font-extrabold">Today's Rides</h2>
           {todayRides.length === 0 && !showRideForm && (
             <div className="mt-2 rounded-2xl bg-[var(--surface)] p-5 text-center shadow-sm">
               <p className="text-4xl" aria-hidden>
                 🏍️
               </p>
-              <p className="mt-2 font-bold">Aaj abhi koi ride nahi daali</p>
+              <p className="mt-2 font-bold">No rides added today</p>
               <p className="text-sm text-[var(--dim)]">
-                Pehli ride khatam ho to <b>+ Ride</b> dabao — fare, km aur time daalte hi asal munafa khud nikal aayega.
+                Tap <b>+ Ride</b> after your first trip — enter fare, km, and time to see your real profit.
               </p>
             </div>
           )}
@@ -343,7 +334,7 @@ export function App() {
 
           {todayExp.length > 0 && (
             <>
-              <h2 className="mt-6 text-lg font-extrabold">Aaj ka Kharcha</h2>
+              <h2 className="mt-6 text-lg font-extrabold">Today's Expenses</h2>
               <div className="mt-2 space-y-2">
                 {todayExp.map((e) => (
                   <ExpenseRow
@@ -362,7 +353,7 @@ export function App() {
           )}
 
           {/* Last 7 days strip */}
-          <h2 className="mt-6 text-lg font-extrabold">Pichhle 7 Din</h2>
+          <h2 className="mt-6 text-lg font-extrabold">Last 7 Days</h2>
           <WeekStrip data={data} settings={s} />
         </main>
       )}
@@ -392,7 +383,7 @@ export function App() {
         <Suspense
           fallback={
             <div className="mx-auto max-w-2xl px-4 pt-10 text-center font-bold text-[var(--dim)]">
-              Tajziya load ho raha hai…
+              Loading analysis…
             </div>
           }
         >
@@ -407,9 +398,9 @@ export function App() {
         <div className="mx-auto grid max-w-2xl grid-cols-4">
           {(
             [
-              { k: "hisab", l: "Hisab", i: "🏠" },
-              { k: "tareekh", l: "Tareekh", i: "📋" },
-              { k: "tajziya", l: "Tajziya", i: "📊" },
+              { k: "hisab", l: "Home", i: "🏠" },
+              { k: "tareekh", l: "History", i: "📋" },
+              { k: "tajziya", l: "Analysis", i: "📊" },
               { k: "settings", l: "Settings", i: "⚙️" },
             ] as const
           ).map((t) => (
@@ -441,7 +432,6 @@ function QuickChecker({
 }: {
   settings: Settings;
   onClose: () => void;
-  onAccept?: (fare: number, tripKm: number, pickupKm: number) => void;
   onSaved: () => void;
 }) {
   const [fare, setFare] = useState("");
@@ -473,8 +463,8 @@ function QuickChecker({
   return (
     <section className="mt-4 rounded-3xl border-2 border-[var(--accent)] bg-[var(--surface)] p-4 shadow" aria-label="Quick ride checker">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-extrabold">🔍 Ride Check — Accept karun?</h3>
-        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] px-3 py-1.5 font-bold" aria-label="Checker band karo">
+        <h3 className="text-lg font-extrabold">🔍 Ride Check — Should I accept?</h3>
+        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] px-3 py-1.5 font-bold" aria-label="Close checker">
           ✕
         </button>
       </div>
@@ -506,7 +496,7 @@ function QuickChecker({
             onClick={() => mut.mutate()}
             className="mt-2.5 w-full rounded-xl bg-[var(--accent)] py-2.5 text-sm font-extrabold text-white disabled:opacity-50"
           >
-            {mut.isPending ? "Save ho raha hai…" : "Ride Le Li — Aaj mein Save Karo"}
+            {mut.isPending ? "Saving…" : "Accept & Save Today"}
           </button>
         </div>
       )}
@@ -530,13 +520,13 @@ function ExpenseRow({ e, onEdit, onDelete }: { e: Expense; onEdit: () => void; o
         <p className="tnum font-extrabold text-[var(--loss)]">−{fmt(e.amount)}</p>
         {!confirming ? (
           <>
-            <button onClick={onEdit} className="rounded-lg bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-bold" aria-label={`Kharcha edit karo ${e.id}`}>
+            <button onClick={onEdit} className="rounded-lg bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-bold" aria-label={`Edit expense ${e.id}`}>
               Edit
             </button>
             <button
               onClick={() => setConfirming(true)}
               className="rounded-lg bg-[var(--surface2)] px-2.5 py-1.5 text-sm font-bold text-[var(--loss)]"
-              aria-label={`Kharcha delete karo ${e.id}`}
+              aria-label={`Delete expense ${e.id}`}
             >
               ✕
             </button>
@@ -550,10 +540,10 @@ function ExpenseRow({ e, onEdit, onDelete }: { e: Expense; onEdit: () => void; o
               }}
               className="rounded-lg bg-[var(--loss)] px-2.5 py-1.5 text-xs font-extrabold text-white"
             >
-              Haan
+              Yes
             </button>
             <button onClick={() => setConfirming(false)} className="rounded-lg bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-bold">
-              Nahi
+              No
             </button>
           </div>
         )}
@@ -578,7 +568,7 @@ function WeekStrip({ data, settings }: { data: Data; settings: Settings }) {
   }, [data, settings]);
   const max = Math.max(100, ...days.map((d) => Math.abs(d.net)));
   return (
-    <div className="mt-2 flex items-end gap-2 rounded-2xl bg-[var(--surface)] p-4 shadow-sm" aria-label="Pichhle 7 din ka munafa chart">
+    <div className="mt-2 flex items-end gap-2 rounded-2xl bg-[var(--surface)] p-4 shadow-sm" aria-label="Last 7 days profit chart">
       {days.map((d, i) => (
         <div key={i} className="flex flex-1 flex-col items-center gap-1">
           <p className="tnum text-[10px] font-bold">{d.net !== 0 ? Math.round(d.net) : ""}</p>
@@ -640,11 +630,11 @@ function RideForm({
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (!fare || Number(fare) < 10) {
-      setErr("Fare sahi daalo — kam se kam Rs 10.");
+      setErr("Enter a valid fare — at least Rs 10.");
       return;
     }
     if (!tripKm || Number(tripKm) <= 0) {
-      setErr("Ride ke km daalo — yehi asal hisab hai.");
+      setErr("Enter the ride distance in km.");
       return;
     }
     setErr("");
@@ -652,47 +642,47 @@ function RideForm({
   };
 
   return (
-    <form onSubmit={submit} className="mt-4 rounded-3xl border-2 border-[var(--accent)] bg-[var(--surface)] p-4 shadow" aria-label={editing ? "Ride edit form" : "Nayi ride form"}>
+    <form onSubmit={submit} className="mt-4 rounded-3xl border-2 border-[var(--accent)] bg-[var(--surface)] p-4 shadow" aria-label={editing ? "Edit ride form" : "New ride form"}>
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-extrabold">{editing ? "Ride Edit Karo" : "Nayi Ride"}</h3>
-        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] px-3 py-1.5 font-bold" aria-label="Form band karo">
+        <h3 className="text-lg font-extrabold">{editing ? "Edit Ride" : "New Ride"}</h3>
+        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] px-3 py-1.5 font-bold" aria-label="Close form">
           ✕
         </button>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div>
-          <label className={labelCls} htmlFor="rf-date">Tareekh</label>
+          <label className={labelCls} htmlFor="rf-date">Date</label>
           <input id="rf-date" type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} required />
         </div>
         <div>
           <label className={labelCls} htmlFor="rf-fare">Fare (Rs) *</label>
-          <input min={10} max={100000} step={1} required id="rf-fare" type="number" inputMode="numeric" className={inputCls} value={fare} onChange={(e) => setFare(e.target.value)} placeholder="200" aria-label="Fare rupees mein" />
+          <input min={10} max={100000} step={1} required id="rf-fare" type="number" inputMode="numeric" className={inputCls} value={fare} onChange={(e) => setFare(e.target.value)} placeholder="200" aria-label="Fare in rupees" />
         </div>
         <div>
           <label className={labelCls} htmlFor="rf-trip">Ride KM *</label>
-          <input min={0.1} max={500} step="any" required id="rf-trip" type="number" inputMode="decimal" className={inputCls} value={tripKm} onChange={(e) => setTripKm(e.target.value)} placeholder="6.5" aria-label="Ride ke kilometre" />
+          <input min={0.1} max={500} step="any" required id="rf-trip" type="number" inputMode="decimal" className={inputCls} value={tripKm} onChange={(e) => setTripKm(e.target.value)} placeholder="6.5" aria-label="Ride kilometres" />
         </div>
         <div>
-          <label className={labelCls} htmlFor="rf-pickup">Pickup KM (khaali)</label>
-          <input min={0} max={200} step="any" id="rf-pickup" type="number" inputMode="decimal" className={inputCls} value={pickupKm} onChange={(e) => setPickupKm(e.target.value)} placeholder="2" aria-label="Pickup tak khaali kilometre" />
+          <label className={labelCls} htmlFor="rf-pickup">Pickup KM (Empty)</label>
+          <input min={0} max={200} step="any" id="rf-pickup" type="number" inputMode="decimal" className={inputCls} value={pickupKm} onChange={(e) => setPickupKm(e.target.value)} placeholder="2" aria-label="Empty pickup kilometres" />
         </div>
         <div>
-          <label className={labelCls} htmlFor="rf-mins">Waqt (minute)</label>
-          <input min={0} max={1440} step={1} id="rf-mins" type="number" inputMode="numeric" className={inputCls} value={mins} onChange={(e) => setMins(e.target.value)} placeholder="25" aria-label="Ride ka waqt minute mein" />
+          <label className={labelCls} htmlFor="rf-mins">Time (min)</label>
+          <input min={0} max={1440} step={1} id="rf-mins" type="number" inputMode="numeric" className={inputCls} value={mins} onChange={(e) => setMins(e.target.value)} placeholder="25" aria-label="Ride duration in minutes" />
         </div>
         <div>
-          <label className={labelCls} htmlFor="rf-note">Ilaqa / Note</label>
-          <input id="rf-note" type="text" className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Bosan Road → Gulgasht" maxLength={120} aria-label="Ilaqa ya note" />
+          <label className={labelCls} htmlFor="rf-note">Route / Note</label>
+          <input id="rf-note" type="text" className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Bosan Road → Gulgasht" maxLength={120} aria-label="Route or note" />
         </div>
       </div>
       {preview && (
         <div className={`mt-3 rounded-2xl p-3 ${preview.net >= 0 ? "bg-lime-50 dark:bg-lime-950" : "bg-red-50 dark:bg-red-950"}`} aria-live="polite">
           <p className="tnum text-lg font-extrabold" style={{ color: preview.net >= 0 ? "var(--profit)" : "var(--loss)" }}>
-            Asal Munafa: {fmtSigned(preview.net)} · {verdict(preview).label}
+            Net Profit: {fmtSigned(preview.net)} · {verdict(preview).label}
           </p>
           <p className="tnum text-[13px] text-[var(--dim)]">
             Commission −{fmt(preview.commission)} · Petrol −{fmt(preview.fuel)} ({fmt(preview.fuelPerKm)}/km) · {fmt(preview.perKm)}/km
-            {preview.perHour != null ? ` · ${fmt(preview.perHour)}/ghanta` : ""}
+            {preview.perHour != null ? ` · ${fmt(preview.perHour)}/hr` : ""}
           </p>
         </div>
       )}
@@ -702,7 +692,7 @@ function RideForm({
         </p>
       )}
       <button type="submit" disabled={mut.isPending} className="mt-3 w-full rounded-2xl bg-[var(--accent)] py-3.5 text-lg font-extrabold text-white disabled:opacity-50">
-        {mut.isPending ? "Save ho raha hai…" : editing ? "Ride Update Karo" : "Ride Save Karo"}
+        {mut.isPending ? "Saving…" : editing ? "Update Ride" : "Save Ride"}
       </button>
     </form>
   );
@@ -725,21 +715,21 @@ function ExpenseForm({ editing, onClose, onSaved }: { editing: Expense | null; o
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (!amount || Number(amount) < 1) {
-      setErr("Kharcha ki raqam daalo.");
+      setErr("Enter expense amount.");
       return;
     }
     setErr("");
     mut.mutate();
   };
   return (
-    <form onSubmit={submit} className="mt-4 rounded-3xl border-2 border-[var(--amber)] bg-[var(--surface)] p-4 shadow" aria-label="Kharcha form">
+    <form onSubmit={submit} className="mt-4 rounded-3xl border-2 border-[var(--amber)] bg-[var(--surface)] p-4 shadow" aria-label="Expense form">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-extrabold">{editing ? "Kharcha Edit Karo" : "Kharcha Daalo"}</h3>
-        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] px-3 py-1.5 font-bold" aria-label="Kharcha form band karo">
+        <h3 className="text-lg font-extrabold">{editing ? "Edit Expense" : "Add Expense"}</h3>
+        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] px-3 py-1.5 font-bold" aria-label="Close expense form">
           ✕
         </button>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Kharcha ki qism">
+      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Expense category">
         {CATEGORIES.map((c) => (
           <button
             type="button"
@@ -754,17 +744,17 @@ function ExpenseForm({ editing, onClose, onSaved }: { editing: Expense | null; o
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div>
-          <label className={labelCls} htmlFor="ef-date">Tareekh</label>
+          <label className={labelCls} htmlFor="ef-date">Date</label>
           <input id="ef-date" type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} required />
         </div>
         <div>
-          <label className={labelCls} htmlFor="ef-amt">Raqam (Rs) *</label>
-          <input min={1} max={500000} step={1} required id="ef-amt" type="number" inputMode="numeric" className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="500" aria-label="Kharcha ki raqam" />
+          <label className={labelCls} htmlFor="ef-amt">Amount (Rs) *</label>
+          <input min={1} max={500000} step={1} required id="ef-amt" type="number" inputMode="numeric" className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="500" aria-label="Expense amount" />
         </div>
       </div>
       <div className="mt-3">
         <label className={labelCls} htmlFor="ef-note">Note</label>
-        <input id="ef-note" type="text" className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} aria-label="Kharcha note" />
+        <input id="ef-note" type="text" className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} aria-label="Expense note" />
       </div>
       {err && (
         <p className="mt-2 text-sm font-bold text-[var(--loss)]" role="alert">
@@ -772,7 +762,7 @@ function ExpenseForm({ editing, onClose, onSaved }: { editing: Expense | null; o
         </p>
       )}
       <button type="submit" disabled={mut.isPending} className="mt-3 w-full rounded-2xl bg-[var(--amber)] py-3.5 text-lg font-extrabold text-white disabled:opacity-50">
-        {mut.isPending ? "Save ho raha hai…" : editing ? "Kharcha Update Karo" : "Kharcha Save Karo"}
+        {mut.isPending ? "Saving…" : editing ? "Update Expense" : "Save Expense"}
       </button>
     </form>
   );
@@ -846,7 +836,7 @@ function HistoryTab({
   return (
     <main className="mx-auto max-w-2xl px-4 pt-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-2xl font-extrabold">Tareekh — Roz ka Hisab</h2>
+        <h2 className="text-2xl font-extrabold">History — Daily Record</h2>
         {groups.length > 0 && (
           <button
             onClick={exportCsv}
@@ -862,9 +852,9 @@ function HistoryTab({
           value={monthFilter}
           onChange={(e) => setMonthFilter(e.target.value)}
           className={inputCls}
-          aria-label="Mahina filter"
+          aria-label="Filter by month"
         >
-          <option value="all">Sab Mahine</option>
+          <option value="all">All Months</option>
           {months.map((m) => (
             <option key={m} value={m}>
               {m}
@@ -875,7 +865,7 @@ function HistoryTab({
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search ilaqa ya kharcha…"
+          placeholder="Search route or expense…"
           className={inputCls}
           aria-label="Search history"
         />
@@ -886,8 +876,8 @@ function HistoryTab({
           <p className="text-4xl" aria-hidden>
             📋
           </p>
-          <p className="mt-2 font-bold">Abhi koi record nahi</p>
-          <p className="text-sm text-[var(--dim)]">Hisab tab pe ja ke pehli ride daalo, phir roz ka hisab yahan jama hota jayega.</p>
+          <p className="mt-2 font-bold">No records yet</p>
+          <p className="text-sm text-[var(--dim)]">Add your first ride on the Home tab and your daily history will appear here.</p>
         </div>
       )}
       {groups.map(([ds, g]) => {
@@ -949,7 +939,7 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
         last_oil_change_km: overrideLastOil ?? (Number(lastOilKm) || 0),
       }),
     onSuccess: () => {
-      setMsg("Settings save ho gayin — sara hisab naye rates pe dobara nikal aaya hai.");
+      setMsg("Settings saved — all calculations updated with new rates.");
       onSaved();
     },
     onError: (e: Error) => setErr(e.message),
@@ -957,7 +947,7 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (!(Number(petrol) > 0) || !(Number(avg) > 0)) {
-      setErr("Petrol rate aur bike average sahi daalo.");
+      setErr("Enter valid petrol price and bike average.");
       return;
     }
     setErr("");
@@ -969,24 +959,24 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
     <main className="mx-auto max-w-2xl px-4 pt-4">
       <h2 className="text-2xl font-extrabold">Settings — Rates</h2>
       <p className="mt-1 text-sm text-[var(--dim)]">
-        Ye rates har ride ke hisab mein istemal hote hain. Rate badlo to purani rides ka hisab bhi naye rate pe nikalta hai.
+        These rates are used for every ride. Changing a rate recalculates past rides too.
       </p>
       <form onSubmit={submit} className="mt-4 space-y-3 rounded-3xl bg-[var(--surface)] p-4 shadow-sm" aria-label="Settings form">
         <div>
-          <label className={labelCls} htmlFor="st-petrol">Petrol Rate (Rs / litre)</label>
-          <input min={50} max={2000} step={1} required id="st-petrol" type="number" inputMode="numeric" className={inputCls} value={petrol} onChange={(e) => setPetrol(e.target.value)} aria-label="Petrol rate rupees per litre" />
+          <label className={labelCls} htmlFor="st-petrol">Petrol Price (Rs / litre)</label>
+          <input min={50} max={2000} step={1} required id="st-petrol" type="number" inputMode="numeric" className={inputCls} value={petrol} onChange={(e) => setPetrol(e.target.value)} aria-label="Petrol price per litre" />
         </div>
         <div>
           <label className={labelCls} htmlFor="st-avg">Bike Average (km / litre)</label>
-          <input min={5} max={150} step="any" required id="st-avg" type="number" inputMode="decimal" className={inputCls} value={avg} onChange={(e) => setAvg(e.target.value)} aria-label="Bike average kilometre per litre" />
+          <input min={5} max={150} step="any" required id="st-avg" type="number" inputMode="decimal" className={inputCls} value={avg} onChange={(e) => setAvg(e.target.value)} aria-label="Bike average km per litre" />
         </div>
         <div>
-          <label className={labelCls} htmlFor="st-comm">inDrive Katauti — Commission + GST (%)</label>
+          <label className={labelCls} htmlFor="st-comm">inDrive Deduction — Commission + GST (%)</label>
           <input min={0} max={50} step="any" required id="st-comm" type="number" inputMode="decimal" className={inputCls} value={comm} onChange={(e) => setComm(e.target.value)} aria-label="Commission percent" />
         </div>
         <div>
-          <label className={labelCls} htmlFor="st-target">Mahine ka Target (Rs)</label>
-          <input min={0} max={10000000} step={1} required id="st-target" type="number" inputMode="numeric" className={inputCls} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Monthly target rupees" />
+          <label className={labelCls} htmlFor="st-target">Monthly Target (Rs)</label>
+          <input min={0} max={10000000} step={1} required id="st-target" type="number" inputMode="numeric" className={inputCls} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Monthly target in rupees" />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -994,7 +984,7 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
             <input min={200} max={20000} step={50} required id="st-oil" type="number" inputMode="numeric" className={inputCls} value={oilKm} onChange={(e) => setOilKm(e.target.value)} />
           </div>
           <div>
-            <label className={labelCls} htmlFor="st-lastoil">Pichhla Oil Change (km)</label>
+            <label className={labelCls} htmlFor="st-lastoil">Last Oil Change (km)</label>
             <input min={0} max={1000000} step="any" id="st-lastoil" type="number" inputMode="decimal" className={inputCls} value={lastOilKm} onChange={(e) => setLastOilKm(e.target.value)} />
           </div>
         </div>
@@ -1007,9 +997,9 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
           }}
           className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface2)] py-2.5 text-sm font-bold"
         >
-          🛢️ Abhi Oil Change Karwaya (Reset at {Math.round(totalKm)} km)
+          🛢️ Just Changed Oil (Reset at {Math.round(totalKm)} km)
         </button>
-        <p className="tnum rounded-xl bg-[var(--surface2)] p-3 text-sm font-bold">Tumhara petrol kharcha: {fmt(fuelPerKm)} per km</p>
+        <p className="tnum rounded-xl bg-[var(--surface2)] p-3 text-sm font-bold">Your fuel cost: {fmt(fuelPerKm)} per km</p>
         {msg && (
           <p className="text-sm font-bold text-[var(--profit)]" role="status">
             {msg}
@@ -1021,20 +1011,20 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
           </p>
         )}
         <button type="submit" disabled={mut.isPending} className="w-full rounded-2xl bg-[var(--accent)] py-3.5 text-lg font-extrabold text-white disabled:opacity-50">
-          {mut.isPending ? "Save ho raha hai…" : "Settings Save Karo"}
+          {mut.isPending ? "Saving…" : "Save Settings"}
         </button>
       </form>
       <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm">
-        <h3 className="font-extrabold">Hisab kaise nikalta hai?</h3>
+        <h3 className="font-extrabold">How is profit calculated?</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[var(--dim)]">
           <li>
-            <b className="text-[var(--text)]">Asal Munafa</b> = Fare − Commission − Petrol − Kharcha
+            <b className="text-[var(--text)]">Net Profit</b> = Fare − Commission − Petrol − Expenses
           </li>
           <li>
-            <b className="text-[var(--text)]">Petrol</b> = (Ride KM + Pickup KM) × (Petrol Rate ÷ Bike Average) — khaali pickup km bhi ginay jate hain, kyunke unka paisa koi nahi deta.
+            <b className="text-[var(--text)]">Petrol</b> = (Ride KM + Pickup KM) × (Petrol Price ÷ Bike Average) — empty pickup km are included because nobody pays for them.
           </li>
           <li>
-            <b className="text-[var(--text)]">Achhi Ride</b> = kam se kam Rs 22/km net. Rs 10/km se kam wali ride aksar waqt aur petrol ka ghaata hoti hai — jaise Rs 200 wali lambi ride.
+            <b className="text-[var(--text)]">Good Ride</b> = at least Rs 22/km net. Rides under Rs 10/km usually lose money once time and fuel are counted.
           </li>
         </ul>
       </section>

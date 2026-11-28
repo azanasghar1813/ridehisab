@@ -7,11 +7,11 @@ import { RideCard } from "./RideCard";
 type WindowKey = "7d" | "14d" | "30d" | "month" | "all";
 
 const WINDOWS: { k: WindowKey; l: string }[] = [
-  { k: "7d", l: "7 Din" },
-  { k: "14d", l: "14 Din" },
-  { k: "30d", l: "30 Din" },
-  { k: "month", l: "Is Mahina" },
-  { k: "all", l: "Sab" },
+  { k: "7d", l: "7 Days" },
+  { k: "14d", l: "14 Days" },
+  { k: "30d", l: "30 Days" },
+  { k: "month", l: "This Month" },
+  { k: "all", l: "All" },
 ];
 
 function dateDaysAgo(days: number): string {
@@ -94,18 +94,18 @@ export function AnalysisTab({ data, settings }: { data: GetAllResponse; settings
 
   const chartTitle =
     win === "7d"
-      ? "Pichhle 7 Din ka Net Munafa"
+      ? "Last 7 Days Net Profit"
       : win === "30d"
-        ? "Pichhle 30 Din ka Net Munafa"
+        ? "Last 30 Days Net Profit"
         : win === "month"
-          ? "Is Mahine ka Net Munafa"
-          : "Pichhle 14 Din ka Net Munafa";
+          ? "This Month Net Profit"
+          : "Last 14 Days Net Profit";
 
   return (
     <main className="mx-auto max-w-2xl px-4 pt-4">
-      <h2 className="text-2xl font-extrabold">Tajziya — Analysis</h2>
+      <h2 className="text-2xl font-extrabold">Analysis</h2>
 
-      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Analysis muddat">
+      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Analysis time range">
         {WINDOWS.map((w) => (
           <button
             key={w.k}
@@ -139,14 +139,14 @@ export function AnalysisTab({ data, settings }: { data: GetAllResponse; settings
 
       {stats ? (
         <>
-          <section className="mt-4 grid grid-cols-2 gap-3" aria-label="Kul stats">
+          <section className="mt-4 grid grid-cols-2 gap-3" aria-label="Overall stats">
             {[
-              { l: "Kul Rides", v: String(stats.total) },
-              { l: "Ghaate wali Rides", v: `${stats.lossCount}` },
+              { l: "Total Rides", v: String(stats.total) },
+              { l: "Loss Rides", v: `${stats.lossCount}` },
               { l: "Average / KM", v: fmt(stats.avgPerKm) },
-              { l: "Average / Ghanta", v: stats.perHour != null ? fmt(stats.perHour) : "—" },
-              { l: "Khaali Pickup KM", v: `${Math.round(stats.deadKm)} km` },
-              { l: "Pickup pe Zaya Petrol", v: fmt(stats.deadCost) },
+              { l: "Average / Hour", v: stats.perHour != null ? fmt(stats.perHour) : "—" },
+              { l: "Empty Pickup KM", v: `${Math.round(stats.deadKm)} km` },
+              { l: "Fuel Wasted on Pickup", v: fmt(stats.deadCost) },
             ].map((x) => (
               <div key={x.l} className="rounded-2xl bg-[var(--surface)] p-4 shadow-sm">
                 <p className="tnum text-2xl font-extrabold">{x.v}</p>
@@ -155,22 +155,22 @@ export function AnalysisTab({ data, settings }: { data: GetAllResponse; settings
             ))}
           </section>
           <section className="mt-4 space-y-2">
-            <h3 className="font-extrabold">Sab se Achhi Ride</h3>
+            <h3 className="font-extrabold">Best Ride</h3>
             <RideCard ride={stats.best.r} settings={settings} />
-            <h3 className="font-extrabold">Sab se Kamzor Ride</h3>
+            <h3 className="font-extrabold">Worst Ride</h3>
             <RideCard ride={stats.worst.r} settings={settings} />
           </section>
         </>
       ) : (
         <div className="mt-4 rounded-2xl bg-[var(--surface)] p-6 text-center shadow-sm">
-          <p className="font-bold">Is muddat mein koi ride nahi</p>
-          <p className="text-sm text-[var(--dim)]">Doosri muddat chuno ya Hisab tab se rides daalo.</p>
+          <p className="font-bold">No rides in this period</p>
+          <p className="text-sm text-[var(--dim)]">Select another period or add rides from the Home tab.</p>
         </div>
       )}
 
       {expByCat.length > 0 && (
         <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm">
-          <h3 className="font-extrabold">Kharcha — Qism ke Hisab se</h3>
+          <h3 className="font-extrabold">Expenses — By Category</h3>
           <div className="mt-2 space-y-1.5">
             {expByCat.map(([cat, amt]) => (
               <div key={cat} className="flex justify-between text-sm">

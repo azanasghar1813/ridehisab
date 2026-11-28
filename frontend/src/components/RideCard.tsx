@@ -44,14 +44,14 @@ export function RideCard({
           {c.perHour != null ? (
             <>
               <br />
-              {fmt(c.perHour)}/ghanta
+              {fmt(c.perHour)}/hr
             </>
           ) : null}
         </p>
       </div>
       <p className="tnum mt-2 text-[13px] text-[var(--dim)]">
         Commission −{fmt(c.commission)} · Petrol −{fmt(c.fuel)}
-        {ride.pickup_km > 0 ? ` (pickup pe ${fmt(c.deadCost)} zaya)` : ""}
+        {ride.pickup_km > 0 ? ` (${fmt(c.deadCost)} wasted on pickup)` : ""}
       </p>
       {ride.note && <p className="mt-1 text-[13px]">📍 {ride.note}</p>}
       {(onEdit || onDelete) && (
@@ -60,7 +60,7 @@ export function RideCard({
             <button
               onClick={onEdit}
               className="rounded-lg bg-[var(--surface2)] px-4 py-1.5 text-sm font-bold"
-              aria-label={`Ride edit karo ${ride.id}`}
+              aria-label={`Edit ride ${ride.id}`}
             >
               Edit
             </button>
@@ -69,14 +69,14 @@ export function RideCard({
             <button
               onClick={() => setConfirming(true)}
               className="rounded-lg bg-[var(--surface2)] px-4 py-1.5 text-sm font-bold text-[var(--loss)]"
-              aria-label={`Ride delete karo ${ride.id}`}
+              aria-label={`Delete ride ${ride.id}`}
             >
               Delete
             </button>
           )}
           {onDelete && confirming && (
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold text-[var(--loss)]">Pakka?</span>
+              <span className="text-xs font-bold text-[var(--loss)]">Sure?</span>
               <button
                 onClick={() => {
                   setConfirming(false);
@@ -84,13 +84,13 @@ export function RideCard({
                 }}
                 className="rounded-lg bg-[var(--loss)] px-3 py-1.5 text-xs font-extrabold text-white"
               >
-                Haan
+                Yes
               </button>
               <button
                 onClick={() => setConfirming(false)}
                 className="rounded-lg bg-[var(--surface2)] px-3 py-1.5 text-xs font-bold"
               >
-                Nahi
+                No
               </button>
             </div>
           )}

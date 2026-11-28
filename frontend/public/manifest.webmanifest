@@ -1,7 +1,7 @@
 {
-  "name": "RideHisab — inDrive Bike Hisab",
+  "name": "RideHisab — Bike Profit Tracker",
   "short_name": "RideHisab",
-  "description": "inDrive bike earnings, per-ride profit/loss, petrol & daily expense tracker",
+  "description": "Bike ride earnings, per-ride profit/loss, petrol and daily expense tracker",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#E9EDE9",
