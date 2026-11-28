@@ -1,4 +1,4 @@
-import type { Settings } from "../api";
+import type { Expense, Ride, Settings } from "../api";
 
 export function todayStr() {
   const d = new Date();
@@ -63,4 +63,17 @@ export function verdict(c: Calc): { label: string; good: boolean } {
   if (c.perKm >= 22) return { label: "Good Ride", good: true };
   if (c.perKm >= 10) return { label: "Okay Ride", good: true };
   return { label: "Weak Ride", good: false };
+}
+
+export function calcActualFuelAvg(rides: Ride[], expenses: Expense[], settings: Settings): { avg: number; litres: number; km: number } | null {
+  const fuelExpenses = expenses.filter((e) => e.category.toLowerCase().includes("petrol") || e.category.toLowerCase().includes("fuel"));
+  const totalLitres = fuelExpenses.reduce((sum, e) => {
+    if (e.litres && e.litres > 0) return sum + e.litres;
+    return sum + (settings.petrol_price > 0 ? e.amount / settings.petrol_price : 0);
+  }, 0);
+  const totalKm = rides.reduce((sum, r) => sum + r.trip_km + r.pickup_km, 0);
+  if (totalLitres < 0.5 || totalKm < 1) return null;
+  const avg = Number((totalKm / totalLitres).toFixed(1));
+  if (avg < 5 || avg > 150) return null;
+  return { avg, litres: Number(totalLitres.toFixed(2)), km: Math.round(totalKm) };
 }

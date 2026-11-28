@@ -1,4 +1,4 @@
-import { api, type Expense, type GetAllResponse, type Ride, type Settings } from "../api";
+import { api, type Expense, type GetAllResponse, type Ride, type Settings, type Shift } from "../api";
 
 const CACHE_KEY = "ridehisab_cache_v1";
 const OUTBOX_KEY = "ridehisab_outbox_v1";
@@ -6,6 +6,7 @@ const OUTBOX_KEY = "ridehisab_outbox_v1";
 export const DEFAULT_DATA: GetAllResponse = {
   rides: [],
   expenses: [],
+  shifts: [],
   settings: {
     petrol_price: 314,
     bike_avg: 50,
@@ -13,16 +14,20 @@ export const DEFAULT_DATA: GetAllResponse = {
     monthly_target: 45000,
     oil_change_km: 1000,
     last_oil_change_km: 0,
+    wallet_balance: 0,
+    wallet_updated_at: 0,
   },
 };
 
 export type OutboxOp =
-  | { opId: string; kind: "addRide"; tempId: string; args: Omit<Ride, "id"> }
-  | { opId: string; kind: "updateRide"; args: Ride }
+  | { opId: string; kind: "addRide"; tempId: string; args: Omit<Ride, "id" | "created_at"> }
+  | { opId: string; kind: "updateRide"; args: Omit<Ride, "created_at"> }
   | { opId: string; kind: "deleteRide"; args: { id: string } }
   | { opId: string; kind: "addExpense"; tempId: string; args: Omit<Expense, "id"> }
   | { opId: string; kind: "updateExpense"; args: Expense }
   | { opId: string; kind: "deleteExpense"; args: { id: string } }
+  | { opId: string; kind: "addShift"; tempId: string; args: Omit<Shift, "id"> }
+  | { opId: string; kind: "deleteShift"; args: { id: string } }
   | { opId: string; kind: "updateSettings"; args: Settings };
 
 function uid(): string {
@@ -44,6 +49,7 @@ export function readCachedData(): GetAllResponse {
     return {
       rides: parsed.rides,
       expenses: parsed.expenses,
+      shifts: Array.isArray(parsed.shifts) ? parsed.shifts : [],
       settings: { ...DEFAULT_DATA.settings, ...parsed.settings },
     };
   } catch {
@@ -80,7 +86,7 @@ function writeOutbox(ops: OutboxOp[]): void {
 
 function isNetworkFailure(err: unknown): boolean {
   if (!navigator.onLine) return true;
-  if (err instanceof TypeError) return true; // fetch network failure
+  if (err instanceof TypeError) return true;
   if (err instanceof Error && /failed to fetch|networkerror|load failed|502|503|504/i.test(err.message)) {
     return true;
   }
@@ -90,7 +96,6 @@ function isNetworkFailure(err: unknown): boolean {
 function enqueueOp(op: OutboxOp): void {
   const queue = readOutbox();
 
-  // Coalesce edits/deletes on unsynced temp items so we never send temp IDs to MongoDB
   if (op.kind === "updateRide" && isTempId(op.args.id)) {
     const idx = queue.findIndex((q) => q.kind === "addRide" && q.tempId === op.args.id);
     if (idx !== -1) {
@@ -121,6 +126,11 @@ function enqueueOp(op: OutboxOp): void {
     return;
   }
 
+  if (op.kind === "deleteShift" && isTempId(op.args.id)) {
+    writeOutbox(queue.filter((q) => !(q.kind === "addShift" && q.tempId === op.args.id)));
+    return;
+  }
+
   if (op.kind === "updateSettings") {
     const filtered: OutboxOp[] = queue.filter((q) => q.kind !== "updateSettings");
     filtered.push(op);
@@ -138,7 +148,7 @@ function applyOpToCache(op: OutboxOp): GetAllResponse {
 
   switch (op.kind) {
     case "addRide": {
-      const ride: Ride = { id: op.tempId, ...op.args };
+      const ride: Ride = { id: op.tempId, created_at: Date.now(), ...op.args };
       next = {
         ...cur,
         rides: [ride, ...cur.rides].sort((a, b) => (a.ride_date < b.ride_date ? 1 : a.ride_date > b.ride_date ? -1 : 0)),
@@ -148,7 +158,7 @@ function applyOpToCache(op: OutboxOp): GetAllResponse {
     case "updateRide": {
       next = {
         ...cur,
-        rides: cur.rides.map((r) => (r.id === op.args.id ? op.args : r)),
+        rides: cur.rides.map((r) => (r.id === op.args.id ? { ...r, ...op.args } : r)),
       };
       break;
     }
@@ -183,6 +193,21 @@ function applyOpToCache(op: OutboxOp): GetAllResponse {
       };
       break;
     }
+    case "addShift": {
+      const sh: Shift = { id: op.tempId, ...op.args };
+      next = {
+        ...cur,
+        shifts: [sh, ...cur.shifts],
+      };
+      break;
+    }
+    case "deleteShift": {
+      next = {
+        ...cur,
+        shifts: cur.shifts.filter((s) => s.id !== op.args.id),
+      };
+      break;
+    }
     case "updateSettings": {
       next = { ...cur, settings: op.args };
       break;
@@ -198,12 +223,10 @@ export async function fetchAllWithOfflineFallback(): Promise<GetAllResponse> {
     return readCachedData();
   }
   try {
-    // Flush pending outbox first so server data includes local changes
     if (readOutbox().length > 0) {
       await syncOutbox();
     }
     const fresh = await api.getAll({});
-    // Re-apply any items added while fetch was in flight
     const remaining = readOutbox();
     if (remaining.length === 0) {
       writeCachedData(fresh);
@@ -227,7 +250,6 @@ async function runWithOfflineFallback<T>(
   op: OutboxOp,
   onlineCall: () => Promise<T>,
 ): Promise<{ offline: boolean }> {
-  // Always apply optimistically to local cache immediately
   applyOpToCache(op);
 
   if (!navigator.onLine || ("args" in op && "id" in op.args && isTempId(op.args.id))) {
@@ -243,20 +265,19 @@ async function runWithOfflineFallback<T>(
       enqueueOp(op);
       return { offline: true };
     }
-    // Rollback by letting caller refetch or surface validation error
     throw err;
   }
 }
 
 export const offlineApi = {
-  addRide: (args: Omit<Ride, "id">) => {
+  addRide: (args: Omit<Ride, "id" | "created_at">) => {
     const tempId = `temp_${uid()}`;
     return runWithOfflineFallback(
       { opId: uid(), kind: "addRide", tempId, args },
       () => api.addRide(args),
     );
   },
-  updateRide: (args: Ride) =>
+  updateRide: (args: Omit<Ride, "created_at">) =>
     runWithOfflineFallback(
       { opId: uid(), kind: "updateRide", args },
       () => api.updateRide(args),
@@ -282,6 +303,18 @@ export const offlineApi = {
     runWithOfflineFallback(
       { opId: uid(), kind: "deleteExpense", args: { id } },
       () => api.deleteExpense({ id }),
+    ),
+  addShift: (args: Omit<Shift, "id">) => {
+    const tempId = `temp_${uid()}`;
+    return runWithOfflineFallback(
+      { opId: uid(), kind: "addShift", tempId, args },
+      () => api.addShift(args),
+    );
+  },
+  deleteShift: (id: string) =>
+    runWithOfflineFallback(
+      { opId: uid(), kind: "deleteShift", args: { id } },
+      () => api.deleteShift({ id }),
     ),
   updateSettings: (args: Settings) =>
     runWithOfflineFallback(
@@ -325,19 +358,23 @@ export async function syncOutbox(): Promise<{ synced: number; remaining: number 
           case "deleteExpense":
             await api.deleteExpense(op.args);
             break;
+          case "addShift":
+            await api.addShift(op.args);
+            break;
+          case "deleteShift":
+            await api.deleteShift(op.args);
+            break;
           case "updateSettings":
             await api.updateSettings(op.args);
             break;
         }
-        // Remove completed op
         const latest = readOutbox();
         writeOutbox(latest.filter((item) => item.opId !== op.opId));
         synced++;
       } catch (err) {
         if (isNetworkFailure(err)) {
-          break; // Stop syncing until network returns
+          break;
         }
-        // Drop invalid/stale op so queue doesn't get permanently stuck
         const latest = readOutbox();
         writeOutbox(latest.filter((item) => item.opId !== op.opId));
       }

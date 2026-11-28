@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ExpenseModel, RideModel, SettingsModel } from "./models.js";
+import { ExpenseModel, RideModel, SettingsModel, ShiftModel } from "./models.js";
 
 const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, "Invalid ID");
 
@@ -14,6 +14,8 @@ async function ensureSettings() {
       monthlyTarget: 45000,
       oilChangeKm: 1000,
       lastOilChangeKm: 0,
+      walletBalance: 0,
+      walletUpdatedAt: 0,
     });
     doc = created.toObject();
   }
@@ -24,6 +26,8 @@ async function ensureSettings() {
     monthly_target: doc.monthlyTarget,
     oil_change_km: doc.oilChangeKm ?? 1000,
     last_oil_change_km: doc.lastOilChangeKm ?? 0,
+    wallet_balance: doc.walletBalance ?? 0,
+    wallet_updated_at: doc.walletUpdatedAt ?? 0,
   };
 }
 
@@ -53,6 +57,7 @@ export const actionSchemas = {
     expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     category: z.string().min(1).max(40),
     amount: z.number().int().min(1).max(500000),
+    litres: z.number().min(0).max(500).default(0),
     note: z.string().max(120).default(""),
   }),
   updateExpense: z.object({
@@ -60,9 +65,18 @@ export const actionSchemas = {
     expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     category: z.string().min(1).max(40),
     amount: z.number().int().min(1).max(500000),
+    litres: z.number().min(0).max(500).default(0),
     note: z.string().max(120),
   }),
   deleteExpense: z.object({
+    id: objectIdSchema,
+  }),
+  addShift: z.object({
+    shift_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    start_at: z.number().int().positive(),
+    end_at: z.number().int().positive(),
+  }),
+  deleteShift: z.object({
     id: objectIdSchema,
   }),
   updateSettings: z.object({
@@ -72,6 +86,8 @@ export const actionSchemas = {
     monthly_target: z.number().int().min(0).max(10000000),
     oil_change_km: z.number().int().min(200).max(20000).default(1000),
     last_oil_change_km: z.number().min(0).max(1000000).default(0),
+    wallet_balance: z.number().min(-100000).max(10000000).default(0),
+    wallet_updated_at: z.number().min(0).default(0),
   }),
 } as const;
 
@@ -81,10 +97,11 @@ export const actionHandlers: {
   [K in ActionName]: (args: z.infer<(typeof actionSchemas)[K]>) => Promise<unknown>;
 } = {
   async getAll() {
-    const [s, rideRows, expRows] = await Promise.all([
+    const [s, rideRows, expRows, shiftRows] = await Promise.all([
       ensureSettings(),
       RideModel.find().sort({ rideDate: -1, _id: -1 }).lean(),
       ExpenseModel.find().sort({ expenseDate: -1, _id: -1 }).lean(),
+      ShiftModel.find().sort({ shiftDate: -1, _id: -1 }).lean(),
     ]);
 
     return {
@@ -97,13 +114,21 @@ export const actionHandlers: {
         pickup_km: r.pickupKm,
         duration_min: r.durationMin,
         note: r.note,
+        created_at: r.createdAt ?? 0,
       })),
       expenses: expRows.map((e) => ({
         id: String(e._id),
         expense_date: e.expenseDate,
         category: e.category,
         amount: e.amount,
+        litres: e.litres ?? 0,
         note: e.note,
+      })),
+      shifts: shiftRows.map((sh) => ({
+        id: String(sh._id),
+        shift_date: sh.shiftDate,
+        start_at: sh.startAt,
+        end_at: sh.endAt,
       })),
     };
   },
@@ -143,6 +168,7 @@ export const actionHandlers: {
       expenseDate: args.expense_date,
       category: args.category,
       amount: args.amount,
+      litres: args.litres ?? 0,
       note: args.note,
       createdAt: Date.now(),
     });
@@ -154,6 +180,7 @@ export const actionHandlers: {
       expenseDate: args.expense_date,
       category: args.category,
       amount: args.amount,
+      litres: args.litres ?? 0,
       note: args.note,
     });
     return { ok: true as const };
@@ -161,6 +188,21 @@ export const actionHandlers: {
 
   async deleteExpense(args) {
     await ExpenseModel.findByIdAndDelete(args.id);
+    return { ok: true as const };
+  },
+
+  async addShift(args) {
+    const doc = await ShiftModel.create({
+      shiftDate: args.shift_date,
+      startAt: args.start_at,
+      endAt: args.end_at,
+      createdAt: Date.now(),
+    });
+    return { id: String(doc._id) };
+  },
+
+  async deleteShift(args) {
+    await ShiftModel.findByIdAndDelete(args.id);
     return { ok: true as const };
   },
 
@@ -176,6 +218,8 @@ export const actionHandlers: {
           monthlyTarget: args.monthly_target,
           oilChangeKm: args.oil_change_km,
           lastOilChangeKm: args.last_oil_change_km,
+          walletBalance: args.wallet_balance,
+          walletUpdatedAt: args.wallet_updated_at,
         },
       },
       { upsert: true, new: true },

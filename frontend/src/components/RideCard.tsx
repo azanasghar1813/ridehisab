@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Clock, MapPin, Pencil, Trash2 } from "lucide-react";
 import type { Ride, Settings } from "../api";
 import { calcRide, fmt, fmtSigned, verdict } from "../lib/calc";
 import { isTempId } from "../lib/offlineSync";
@@ -34,8 +35,8 @@ export function RideCard({
               {v.label}
             </span>
             {isTempId(ride.id) && (
-              <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-                ⏳ Pending sync
+              <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                <Clock className="h-3 w-3" /> Pending
               </span>
             )}
           </p>
@@ -59,25 +60,30 @@ export function RideCard({
         Commission −{fmt(c.commission)} · Petrol −{fmt(c.fuel)}
         {ride.pickup_km > 0 ? ` (${fmt(c.deadCost)} wasted on pickup)` : ""}
       </p>
-      {ride.note && <p className="mt-1 text-[13px]">📍 {ride.note}</p>}
+      {ride.note && (
+        <p className="mt-1 flex items-center gap-1 text-[13px]">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--dim)]" />
+          <span>{ride.note}</span>
+        </p>
+      )}
       {(onEdit || onDelete) && (
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-2.5 flex items-center gap-2">
           {onEdit && (
             <button
               onClick={onEdit}
-              className="rounded-lg bg-[var(--surface2)] px-4 py-1.5 text-sm font-bold"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--surface2)] px-3.5 py-1.5 text-xs font-bold"
               aria-label={`Edit ride ${ride.id}`}
             >
-              Edit
+              <Pencil className="h-3.5 w-3.5" /> Edit
             </button>
           )}
           {onDelete && !confirming && (
             <button
               onClick={() => setConfirming(true)}
-              className="rounded-lg bg-[var(--surface2)] px-4 py-1.5 text-sm font-bold text-[var(--loss)]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--surface2)] px-3.5 py-1.5 text-xs font-bold text-[var(--loss)]"
               aria-label={`Delete ride ${ride.id}`}
             >
-              Delete
+              <Trash2 className="h-3.5 w-3.5" /> Delete
             </button>
           )}
           {onDelete && confirming && (

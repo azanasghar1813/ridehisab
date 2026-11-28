@@ -32,10 +32,12 @@ html[data-theme="light"] {
   --profit: #4D7C0F;
   --loss: #DC2626;
   --amber: #D97706;
-  --hero-bg: #101613;
-  --hero-text: #F4F7F2;
-  --hero-dim: #9DB09F;
-  --hero-lime: #B6F09C;
+  --hero-bg: #D9B88F;
+  --hero-text: #1E1710;
+  --hero-dim: #5C4835;
+  --hero-lime: #2F5E14;
+  --hero-box: rgba(30, 23, 16, 0.08);
+  --hero-track: rgba(30, 23, 16, 0.16);
   --radius: 16px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface2);
@@ -61,6 +63,8 @@ html[data-theme="dark"] {
   --hero-text: #F4F7F2;
   --hero-dim: #8FA393;
   --hero-lime: #B6F09C;
+  --hero-box: rgba(255, 255, 255, 0.07);
+  --hero-track: rgba(255, 255, 255, 0.12);
 }
 
 @layer base {

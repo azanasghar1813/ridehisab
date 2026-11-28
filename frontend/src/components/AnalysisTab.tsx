@@ -1,16 +1,16 @@
 import { useMemo, useState } from "react";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import type { GetAllResponse, Settings } from "../api";
-import { calcRide, fmt, monthKey, todayStr } from "../lib/calc";
+import { calcRide, fmt, fmtSigned, monthKey, todayStr } from "../lib/calc";
 import { RideCard } from "./RideCard";
 
-type WindowKey = "7d" | "14d" | "30d" | "month" | "all";
+type WindowKey = "month" | "7d" | "14d" | "30d" | "all";
 
 const WINDOWS: { k: WindowKey; l: string }[] = [
+  { k: "month", l: "This Month" },
   { k: "7d", l: "7 Days" },
   { k: "14d", l: "14 Days" },
   { k: "30d", l: "30 Days" },
-  { k: "month", l: "This Month" },
   { k: "all", l: "All" },
 ];
 
@@ -21,7 +21,7 @@ function dateDaysAgo(days: number): string {
 }
 
 export function AnalysisTab({ data, settings }: { data: GetAllResponse; settings: Settings }) {
-  const [win, setWin] = useState<WindowKey>("14d");
+  const [win, setWin] = useState<WindowKey>("month");
   const today = todayStr();
   const mk = monthKey(today);
 
@@ -49,7 +49,7 @@ export function AnalysisTab({ data, settings }: { data: GetAllResponse; settings
   }, [data, win, mk, today]);
 
   const chart = useMemo(() => {
-    const daysCount = win === "7d" ? 7 : win === "30d" ? 30 : win === "month" ? Number(today.slice(8, 10)) : 14;
+    const daysCount = win === "7d" ? 7 : win === "30d" ? 30 : win === "month" ? Math.max(1, Number(today.slice(8, 10))) : 14;
     const out: { day: string; net: number }[] = [];
     for (let i = daysCount - 1; i >= 0; i--) {
       const d = new Date();
@@ -62,6 +62,22 @@ export function AnalysisTab({ data, settings }: { data: GetAllResponse; settings
     }
     return out;
   }, [data, settings, win, today]);
+
+  const periodReport = useMemo(() => {
+    const calcPeriod = (start: string, isMonth?: boolean) => {
+      const rides = data.rides.filter((r) => (isMonth ? monthKey(r.ride_date) === mk : r.ride_date >= start && r.ride_date <= today));
+      const exps = data.expenses.filter((e) => (isMonth ? monthKey(e.expense_date) === mk : e.expense_date >= start && e.expense_date <= today));
+      const fare = rides.reduce((a, r) => a + r.fare, 0);
+      const net = rides.reduce((a, r) => a + calcRide(r, settings).net, 0) - exps.reduce((a, e) => a + e.amount, 0);
+      const km = rides.reduce((a, r) => a + r.trip_km + r.pickup_km, 0);
+      return { rides: rides.length, fare, net, km };
+    };
+    return [
+      { label: "Per Day (Today)", ...calcPeriod(today) },
+      { label: "Weekly (7 Days)", ...calcPeriod(dateDaysAgo(6)) },
+      { label: "Monthly (This Month)", ...calcPeriod(today, true) },
+    ];
+  }, [data, settings, today, mk]);
 
   const stats = useMemo(() => {
     if (filtered.rides.length === 0) return null;
@@ -128,7 +144,7 @@ export function AnalysisTab({ data, settings }: { data: GetAllResponse; settings
           <div className="mt-2 h-52 lg:h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chart} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
-                <XAxis dataKey="day" tick={{ fontSize: 10 }} interval={win === "30d" ? 3 : 1} />
+                <XAxis dataKey="day" tick={{ fontSize: 10 }} interval={win === "30d" || win === "month" ? 3 : 1} />
                 <Tooltip formatter={(v) => [fmt(Number(v ?? 0)), "Net"]} />
                 <Bar dataKey="net" radius={[4, 4, 0, 0]}>
                   {chart.map((d, i) => (
@@ -164,6 +180,24 @@ export function AnalysisTab({ data, settings }: { data: GetAllResponse; settings
         )}
       </div>
 
+      {/* Per Day / Weekly / Monthly Report */}
+      <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm lg:mt-6 lg:p-6" aria-label="Period report">
+        <h3 className="font-extrabold">Per Day · Weekly · Monthly Report</h3>
+        <div className="mt-3 grid gap-3 md:grid-cols-3">
+          {periodReport.map((p) => (
+            <div key={p.label} className="rounded-2xl bg-[var(--surface2)] p-3.5">
+              <p className="text-xs font-bold text-[var(--dim)]">{p.label}</p>
+              <p className="tnum mt-1 text-2xl font-extrabold" style={{ color: p.net < 0 ? "var(--loss)" : "var(--profit)" }}>
+                {fmtSigned(p.net)}
+              </p>
+              <p className="tnum mt-1 text-xs font-semibold text-[var(--dim)]">
+                {p.rides} rides · {Math.round(p.km)} km · Fare {fmt(p.fare)}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {stats && (
         <section className="mt-4 grid gap-4 md:grid-cols-2 lg:mt-6">
           <div className="space-y-2">
@@ -178,7 +212,7 @@ export function AnalysisTab({ data, settings }: { data: GetAllResponse; settings
       )}
 
       {expByCat.length > 0 && (
-        <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm">
+        <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm lg:mt-6">
           <h3 className="font-extrabold">Expenses — By Category</h3>
           <div className="mt-2 space-y-1.5">
             {expByCat.map(([cat, amt]) => (

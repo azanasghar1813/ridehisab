@@ -4,14 +4,14 @@
   "description": "Bike ride earnings, per-ride profit/loss, petrol and daily expense tracker",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F4F6F4",
-  "theme_color": "#101613",
+  "background_color": "#FFFFFF",
+  "theme_color": "#D9B88F",
   "icons": [
     {
       "src": "/icon.webp",
       "sizes": "512x512",
       "type": "image/webp",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

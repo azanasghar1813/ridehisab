@@ -1,9 +1,36 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  BarChart3,
+  Bike,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  Download,
+  FileText,
+  Fuel,
+  Home,
+  Moon,
+  Pencil,
+  Play,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings as SettingsIcon,
+  Smartphone,
+  Square,
+  Sun,
+  Trash2,
+  Wallet,
+  WifiOff,
+  Wrench,
+  X,
+} from "lucide-react";
 import { type Expense, type GetAllResponse, type Ride, type Settings } from "./api";
 import { RideCard } from "./components/RideCard";
-import { calcRide, fmt, fmtSigned, monthKey, prettyDate, todayStr, verdict } from "./lib/calc";
-import { getStoredTheme, setThemeMode, type ThemeMode } from "./lib/theme";
+import { SummaryModal } from "./components/SummaryModal";
+import { ToastBanner, type ToastState } from "./components/Toast";
+import { calcActualFuelAvg, calcRide, fmt, fmtSigned, monthKey, prettyDate, todayStr, verdict } from "./lib/calc";
 import {
   DEFAULT_DATA,
   fetchAllWithOfflineFallback,
@@ -13,16 +40,39 @@ import {
   readOutbox,
   syncOutbox,
 } from "./lib/offlineSync";
+import { getStoredTheme, setThemeMode, type ThemeMode } from "./lib/theme";
 
 const AnalysisTab = lazy(() => import("./components/AnalysisTab").then((m) => ({ default: m.AnalysisTab })));
 
 type Data = GetAllResponse;
 
 const CATEGORIES = ["Petrol (Extra)", "Oil Change", "Maintenance", "Mobile Load", "Food / Tea", "Other"];
+const ACTIVE_SHIFT_KEY = "ridehisab_active_shift_v1";
+const CUSTOM_FARES_KEY = "ridehisab_quick_fares_v1";
+const DEFAULT_FARES = [150, 200, 250, 300, 400];
 
 const inputCls =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-base font-semibold text-[var(--text)] outline-none focus:border-[var(--accent)] tnum";
 const labelCls = "block text-xs font-bold uppercase tracking-wide text-[var(--dim)] mb-1.5";
+
+function loadQuickFares(): number[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_FARES_KEY);
+    if (!raw) return DEFAULT_FARES;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed.map(Number).filter((n) => n >= 10) : DEFAULT_FARES;
+  } catch {
+    return DEFAULT_FARES;
+  }
+}
+
+function formatDuration(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m ${String(s).padStart(2, "0")}s`;
+}
 
 export function App() {
   const qc = useQueryClient();
@@ -30,11 +80,39 @@ export function App() {
   const [showRideForm, setShowRideForm] = useState(false);
   const [showExpForm, setShowExpForm] = useState(false);
   const [showChecker, setShowChecker] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
+  const [showWalletEdit, setShowWalletEdit] = useState(false);
+  const [walletInput, setWalletInput] = useState("");
   const [editingRide, setEditingRide] = useState<Ride | null>(null);
   const [editingExp, setEditingExp] = useState<Expense | null>(null);
   const [online, setOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
   const [pendingCount, setPendingCount] = useState(() => readOutbox().length);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  const [activeShiftStart, setActiveShiftStart] = useState<number | null>(() => {
+    try {
+      const raw = localStorage.getItem(ACTIVE_SHIFT_KEY);
+      return raw ? Number(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const showToast = (message: string, tone: "success" | "error" = "success") => {
+    const id = Date.now();
+    setToast({ id, message, tone });
+    window.setTimeout(() => {
+      setToast((cur) => (cur?.id === id ? null : cur));
+    }, 2600);
+  };
+
+  useEffect(() => {
+    if (!activeShiftStart) return;
+    const t = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [activeShiftStart]);
 
   const q = useQuery({
     queryKey: ["all"],
@@ -62,6 +140,7 @@ export function App() {
       setPendingCount(res.remaining);
       if (res.synced > 0) {
         await qc.invalidateQueries({ queryKey: ["all"] });
+        showToast(`Synced ${res.synced} pending item${res.synced === 1 ? "" : "s"}`);
       }
     } finally {
       setIsSyncing(false);
@@ -87,7 +166,6 @@ export function App() {
     window.addEventListener("offline", onOffline);
     document.addEventListener("visibilitychange", onVisible);
 
-    // Initial sync attempt + periodic retry every 20s when pending items exist
     void runSync();
     const timer = window.setInterval(() => {
       if (navigator.onLine && readOutbox().length > 0) {
@@ -104,8 +182,40 @@ export function App() {
   }, []);
 
   const invalidate = refreshLocalAndServer;
-  const delRide = useMutation({ mutationFn: async (id: string) => await offlineApi.deleteRide(id), onSuccess: invalidate });
-  const delExp = useMutation({ mutationFn: async (id: string) => await offlineApi.deleteExpense(id), onSuccess: invalidate });
+  const delRide = useMutation({
+    mutationFn: async (id: string) => await offlineApi.deleteRide(id),
+    onSuccess: () => {
+      invalidate();
+      showToast("Ride deleted");
+    },
+  });
+  const delExp = useMutation({
+    mutationFn: async (id: string) => await offlineApi.deleteExpense(id),
+    onSuccess: () => {
+      invalidate();
+      showToast("Expense deleted");
+    },
+  });
+  const saveShift = useMutation({
+    mutationFn: async (args: { shift_date: string; start_at: number; end_at: number }) => await offlineApi.addShift(args),
+    onSuccess: () => {
+      invalidate();
+      showToast("Shift saved");
+    },
+  });
+  const saveWallet = useMutation({
+    mutationFn: async (bal: number) =>
+      await offlineApi.updateSettings({
+        ...s,
+        wallet_balance: bal,
+        wallet_updated_at: Date.now(),
+      }),
+    onSuccess: () => {
+      setShowWalletEdit(false);
+      invalidate();
+      showToast("inDrive wallet updated");
+    },
+  });
 
   const data = q.data ?? DEFAULT_DATA;
   const s = data.settings;
@@ -151,20 +261,64 @@ export function App() {
   const oilPct = Math.min(100, (kmSinceOil / oilInterval) * 100);
   const oilDue = kmSinceOil >= oilInterval;
 
+  // Live inDrive wallet estimate: wallet_balance minus commission of rides added after wallet_updated_at
+  const commSinceWallet = data.rides
+    .filter((r) => (r.created_at ?? 0) > (s.wallet_updated_at ?? 0))
+    .reduce((acc, r) => acc + (r.fare * s.commission_pct) / 100, 0);
+  const estimatedWallet = (s.wallet_balance ?? 0) - commSinceWallet;
+  const walletLow = estimatedWallet < 200;
+
+  // Today shift hours (saved shifts today + active shift)
+  const todayShiftMs =
+    (data.shifts ?? [])
+      .filter((sh) => sh.shift_date === today)
+      .reduce((acc, sh) => acc + Math.max(0, sh.end_at - sh.start_at), 0) +
+    (activeShiftStart ? Math.max(0, nowMs - activeShiftStart) : 0);
+  const todayShiftHours = todayShiftMs / 3_600_000;
+  const trueHourly = todayShiftHours >= 0.05 ? todayFinal / todayShiftHours : null;
+
+  const actualAvgInfo = useMemo(() => calcActualFuelAvg(data.rides, data.expenses, s), [data.rides, data.expenses, s]);
+
+  const toggleShift = () => {
+    if (activeShiftStart) {
+      const endAt = Date.now();
+      try {
+        localStorage.removeItem(ACTIVE_SHIFT_KEY);
+      } catch {
+        // ignore
+      }
+      setActiveShiftStart(null);
+      saveShift.mutate({ shift_date: today, start_at: activeShiftStart, end_at: endAt });
+    } else {
+      const startAt = Date.now();
+      try {
+        localStorage.setItem(ACTIVE_SHIFT_KEY, String(startAt));
+      } catch {
+        // ignore
+      }
+      setActiveShiftStart(startAt);
+      setNowMs(startAt);
+      showToast("Shift started");
+    }
+  };
+
   const navItems = [
-    { k: "hisab", l: "Home", i: "🏠" },
-    { k: "tareekh", l: "History", i: "📋" },
-    { k: "tajziya", l: "Analysis", i: "📊" },
-    { k: "settings", l: "Settings", i: "⚙️" },
+    { k: "hisab", l: "Home", Icon: Home },
+    { k: "tareekh", l: "History", Icon: ClipboardList },
+    { k: "tajziya", l: "Analysis", Icon: BarChart3 },
+    { k: "settings", l: "Settings", Icon: SettingsIcon },
   ] as const;
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pb-28 pt-safe lg:flex lg:pb-0">
+      <ToastBanner toast={toast} />
+      {showSummary && <SummaryModal data={data} onClose={() => setShowSummary(false)} onCopied={(m) => showToast(m)} />}
+
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[var(--border)] lg:bg-[var(--surface)] lg:p-5 lg:sticky lg:top-0 lg:h-screen">
         <div>
           <div className="flex items-center gap-3 px-2 pb-6 border-b border-[var(--border)]">
-            <img src="/icon.webp" alt="RideHisab" className="h-10 w-10 rounded-xl object-cover shadow-sm" />
+            <img src="/icon.webp" alt="RideHisab" className="h-10 w-10 rounded-xl object-contain" />
             <div>
               <h1 className="text-lg font-extrabold leading-tight">RideHisab</h1>
               <p className="text-xs font-semibold text-[var(--dim)]">Bike Profit Tracker</p>
@@ -172,38 +326,49 @@ export function App() {
           </div>
 
           <nav className="mt-5 space-y-1.5" aria-label="Desktop navigation">
-            {navItems.map((t) => (
-              <button
-                key={t.k}
-                onClick={() => setTab(t.k)}
-                aria-current={tab === t.k ? "page" : undefined}
-                className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-extrabold transition-colors ${
-                  tab === t.k
-                    ? "bg-[var(--accent)] text-white shadow-sm"
-                    : "text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"
-                }`}
-              >
-                <span className="text-lg" aria-hidden>{t.i}</span>
-                {t.l}
-              </button>
-            ))}
+            {navItems.map((t) => {
+              const Icon = t.Icon;
+              return (
+                <button
+                  key={t.k}
+                  onClick={() => setTab(t.k)}
+                  aria-current={tab === t.k ? "page" : undefined}
+                  className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-extrabold transition-colors ${
+                    tab === t.k
+                      ? "bg-[var(--accent)] text-white shadow-sm"
+                      : "text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"
+                  }`}
+                >
+                  <Icon className="h-5 w-5 shrink-0" />
+                  {t.l}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
         <div className="rounded-2xl bg-[var(--surface2)] p-3 text-xs font-bold">
           {!online ? (
-            <p className="text-amber-700 dark:text-amber-300">📡 Offline Mode{pendingCount > 0 ? ` · ${pendingCount} pending` : ""}</p>
+            <p className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+              <WifiOff className="h-3.5 w-3.5" /> Offline{pendingCount > 0 ? ` · ${pendingCount} pending` : ""}
+            </p>
           ) : isSyncing ? (
-            <p className="text-[var(--profit)]">🔄 Syncing {pendingCount}…</p>
+            <p className="flex items-center gap-1.5 text-[var(--profit)]">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Syncing {pendingCount}…
+            </p>
           ) : pendingCount > 0 ? (
             <div className="flex items-center justify-between gap-2">
-              <span>⏳ {pendingCount} pending</span>
+              <span className="flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5" /> {pendingCount} pending
+              </span>
               <button onClick={() => void runSync()} className="rounded-lg bg-[var(--accent)] px-2 py-1 text-[11px] font-extrabold text-white">
                 Sync
               </button>
             </div>
           ) : (
-            <p className="text-[var(--dim)]">🟢 Online · Synced</p>
+            <p className="flex items-center gap-1.5 text-[var(--dim)]">
+              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--profit)]" /> Online · Synced
+            </p>
           )}
         </div>
       </aside>
@@ -219,12 +384,13 @@ export function App() {
               }`}
               role="status"
             >
-              <span>
+              <span className="flex items-center gap-1.5">
+                {!online ? <WifiOff className="h-3.5 w-3.5" /> : <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`} />}
                 {!online
-                  ? `📡 Offline Mode — Saved on phone${pendingCount > 0 ? ` (${pendingCount} pending)` : ""}`
+                  ? `Offline Mode — Saved on phone${pendingCount > 0 ? ` (${pendingCount} pending)` : ""}`
                   : isSyncing
-                    ? `🔄 Syncing ${pendingCount} change${pendingCount === 1 ? "" : "s"}…`
-                    : `⏳ ${pendingCount} change${pendingCount === 1 ? "" : "s"} waiting to sync`}
+                    ? `Syncing ${pendingCount} change${pendingCount === 1 ? "" : "s"}…`
+                    : `${pendingCount} change${pendingCount === 1 ? "" : "s"} waiting to sync`}
               </span>
               {online && pendingCount > 0 && !isSyncing && (
                 <button
@@ -237,28 +403,42 @@ export function App() {
             </div>
           </div>
         )}
+
         {tab === "hisab" && (
           <main className="mx-auto max-w-2xl px-4 pt-4 lg:max-w-6xl lg:px-8 lg:py-8">
             <div className="lg:grid lg:grid-cols-12 lg:gap-6 lg:items-stretch">
               {/* HERO */}
-              <section className="rounded-3xl p-5 lg:col-span-7 lg:flex lg:flex-col lg:justify-between lg:p-6" style={{ background: "var(--hero-bg)", color: "var(--hero-text)" }} aria-label="Today's summary">
+              <section
+                className="rounded-3xl p-5 shadow-sm lg:col-span-7 lg:flex lg:flex-col lg:justify-between lg:p-6"
+                style={{ background: "var(--hero-bg)", color: "var(--hero-text)" }}
+                aria-label="Today's summary"
+              >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-xs font-bold uppercase tracking-widest" style={{ color: "var(--hero-dim)" }}>
                         Today's Net Profit · {prettyDate(today)}
                       </p>
-                      <p className="tnum mt-1 text-5xl font-extrabold" style={{ color: todayFinal < 0 ? "#F87171" : "var(--hero-lime)" }}>
+                      <p className="tnum mt-1 text-5xl font-extrabold" style={{ color: todayFinal < 0 ? "var(--loss)" : "var(--hero-lime)" }}>
                         {fmtSigned(todayFinal)}
                       </p>
                     </div>
-                    <div className="rounded-2xl bg-white/10 px-3 py-2 text-right">
-                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--hero-dim)" }}>
-                        Cash in Hand
-                      </p>
-                      <p className="tnum text-base font-extrabold" style={{ color: "var(--hero-text)" }}>
-                        {fmtSigned(todayCashInHand)}
-                      </p>
+                    <div className="flex flex-col items-end gap-1.5">
+                      <div className="rounded-2xl px-3 py-2 text-right" style={{ background: "var(--hero-box)" }}>
+                        <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--hero-dim)" }}>
+                          Cash in Hand
+                        </p>
+                        <p className="tnum text-base font-extrabold" style={{ color: "var(--hero-text)" }}>
+                          {fmtSigned(todayCashInHand)}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => setShowSummary(true)}
+                        className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-extrabold"
+                        style={{ background: "var(--hero-box)", color: "var(--hero-text)" }}
+                      >
+                        <FileText className="h-3 w-3" /> Summary
+                      </button>
                     </div>
                   </div>
                   <p className="mt-1 text-sm" style={{ color: "var(--hero-dim)" }}>
@@ -271,7 +451,7 @@ export function App() {
                       { l: "Petrol", v: `−${fmt(tSum.fuel)}` },
                       { l: "Expenses", v: `−${fmt(todayExpTotal)}` },
                     ].map((x) => (
-                      <div key={x.l} className="rounded-xl bg-white/5 px-1 py-2">
+                      <div key={x.l} className="rounded-xl px-1 py-2" style={{ background: "var(--hero-box)" }}>
                         <p className="tnum text-[13px] font-bold">{x.v}</p>
                         <p className="text-[11px]" style={{ color: "var(--hero-dim)" }}>
                           {x.l}
@@ -283,19 +463,20 @@ export function App() {
                 <div className="mt-4">
                   <div className="flex items-baseline justify-between">
                     <p className="text-sm font-bold">Monthly Target · {fmt(s.monthly_target)}</p>
-                    <p className="tnum text-sm font-extrabold" style={{ color: "#F5B544" }}>
+                    <p className="tnum text-sm font-extrabold" style={{ color: "var(--hero-text)" }}>
                       {targetPct.toFixed(0)}%
                     </p>
                   </div>
                   <div
-                    className="mt-2 h-3 overflow-hidden rounded-full bg-white/10"
+                    className="mt-2 h-3 overflow-hidden rounded-full"
+                    style={{ background: "var(--hero-track)" }}
                     role="progressbar"
                     aria-valuenow={Math.round(targetPct)}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-label="Monthly target progress"
                   >
-                    <div className="h-full rounded-full" style={{ width: `${targetPct}%`, background: "#F5B544" }} />
+                    <div className="h-full rounded-full" style={{ width: `${targetPct}%`, background: "var(--accent)" }} />
                   </div>
                   <p className="mt-2 text-[13px]" style={{ color: "var(--hero-dim)" }}>
                     This month so far <b style={{ color: "var(--hero-text)" }}>{fmtSigned(monthFinal)}</b>
@@ -305,14 +486,14 @@ export function App() {
                         · Remaining <b style={{ color: "var(--hero-text)" }}>{fmt(remaining)}</b> · ~{fmt(perDayNeeded)}/day needed
                       </>
                     ) : (
-                      <> · Target achieved! 🎉</>
+                      <> · Target achieved!</>
                     )}
                   </p>
                 </div>
               </section>
 
-              {/* Right Column on Laptop: Quick Stats + Oil Change + Actions */}
-              <div className="lg:col-span-5 lg:flex lg:flex-col lg:justify-between">
+              {/* Right Column on Laptop: Quick Stats + Shift + Wallet + Oil + Actions */}
+              <div className="lg:col-span-5 lg:flex lg:flex-col lg:justify-between lg:gap-3">
                 {/* Quick stats */}
                 <section className="mt-4 grid grid-cols-3 gap-3 lg:mt-0" aria-label="Monthly stats">
                   {[
@@ -320,22 +501,100 @@ export function App() {
                     { l: "Total KM (Month)", v: `${Math.round(mSum.km)} km` },
                     { l: "Today's Rides", v: String(todayRides.length) },
                   ].map((x) => (
-                    <div key={x.l} className="rounded-2xl bg-[var(--surface)] p-3 text-center shadow-sm lg:p-4">
-                      <p className="tnum text-xl font-extrabold lg:text-2xl">{x.v}</p>
+                    <div key={x.l} className="rounded-2xl bg-[var(--surface)] p-3 text-center shadow-sm">
+                      <p className="tnum text-xl font-extrabold">{x.v}</p>
                       <p className="text-[11px] font-bold text-[var(--dim)]">{x.l}</p>
                     </div>
                   ))}
                 </section>
 
+                {/* Optional Shift & inDrive Wallet Row */}
+                <div className="mt-3 grid grid-cols-2 gap-3 lg:mt-0">
+                  <div className="rounded-2xl bg-[var(--surface)] p-3 shadow-sm">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="flex items-center gap-1.5 text-xs font-bold text-[var(--dim)]">
+                        <Clock className="h-3.5 w-3.5" /> Shift (Optional)
+                      </span>
+                      <button
+                        onClick={toggleShift}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold text-white ${
+                          activeShiftStart ? "bg-[var(--loss)]" : "bg-[var(--accent)]"
+                        }`}
+                      >
+                        {activeShiftStart ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                        {activeShiftStart ? "End" : "Start"}
+                      </button>
+                    </div>
+                    <p className="tnum mt-1 text-base font-extrabold">
+                      {activeShiftStart
+                        ? formatDuration(nowMs - activeShiftStart)
+                        : todayShiftMs > 0
+                          ? formatDuration(todayShiftMs)
+                          : "Not started"}
+                    </p>
+                    <p className="tnum text-[11px] font-semibold text-[var(--dim)]">
+                      {trueHourly != null ? `${fmt(trueHourly)}/hr today` : "Tap Start when riding"}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-[var(--surface)] p-3 shadow-sm">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="flex items-center gap-1.5 text-xs font-bold text-[var(--dim)]">
+                        <Wallet className="h-3.5 w-3.5" /> Wallet
+                      </span>
+                      <button
+                        onClick={() => {
+                          setWalletInput(String(Math.round(estimatedWallet)));
+                          setShowWalletEdit((v) => !v);
+                        }}
+                        className="rounded-lg bg-[var(--surface2)] px-2 py-1 text-[11px] font-extrabold"
+                      >
+                        Set / Top Up
+                      </button>
+                    </div>
+                    <p className="tnum mt-1 text-base font-extrabold" style={{ color: walletLow ? "var(--loss)" : "var(--text)" }}>
+                      {fmtSigned(estimatedWallet)}
+                    </p>
+                    <p className="text-[11px] font-semibold text-[var(--dim)]">
+                      {walletLow ? "Low balance — top up soon" : "Estimated inDrive balance"}
+                    </p>
+                  </div>
+                </div>
+
+                {showWalletEdit && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      saveWallet.mutate(Number(walletInput) || 0);
+                    }}
+                    className="mt-2 flex items-center gap-2 rounded-2xl border border-[var(--accent)] bg-[var(--surface)] p-2.5 shadow-sm lg:mt-0"
+                  >
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      value={walletInput}
+                      onChange={(e) => setWalletInput(e.target.value)}
+                      placeholder="Current wallet Rs"
+                      className={inputCls}
+                      required
+                    />
+                    <button type="submit" disabled={saveWallet.isPending} className="shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-xs font-extrabold text-white">
+                      Save
+                    </button>
+                  </form>
+                )}
+
                 {/* Oil change reminder bar */}
-                <section className="mt-3 rounded-2xl bg-[var(--surface)] px-4 py-3 shadow-sm lg:mt-0 lg:py-4" aria-label="Oil change tracker">
+                <section className="mt-3 rounded-2xl bg-[var(--surface)] px-4 py-3 shadow-sm lg:mt-0" aria-label="Oil change tracker">
                   <div className="flex items-center justify-between text-xs font-bold">
-                    <span>🛢️ Oil Change ({Math.round(kmSinceOil)} / {oilInterval} km)</span>
+                    <span className="flex items-center gap-1.5">
+                      <Wrench className="h-3.5 w-3.5 text-[var(--dim)]" /> Oil Change ({Math.round(kmSinceOil)} / {oilInterval} km)
+                    </span>
                     <span className={oilDue ? "text-[var(--loss)]" : "text-[var(--dim)]"}>
                       {oilDue ? "Oil change due!" : `${Math.max(0, Math.round(oilInterval - kmSinceOil))} km left`}
                     </span>
                   </div>
-                  <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-[var(--surface2)]">
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--surface2)]">
                     <div
                       className="h-full rounded-full"
                       style={{ width: `${oilPct}%`, background: oilDue ? "var(--loss)" : oilPct >= 80 ? "var(--amber)" : "var(--accent)" }}
@@ -352,10 +611,10 @@ export function App() {
                       setShowExpForm(false);
                       setShowChecker(false);
                     }}
-                    className="rounded-2xl bg-[var(--accent)] py-3.5 text-base font-extrabold text-white shadow lg:py-4"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[var(--accent)] py-3.5 text-base font-extrabold text-white shadow lg:py-4"
                     aria-label="Add new ride"
                   >
-                    + Ride
+                    <Plus className="h-4 w-4" /> Ride
                   </button>
                   <button
                     onClick={() => {
@@ -364,10 +623,10 @@ export function App() {
                       setShowRideForm(false);
                       setShowChecker(false);
                     }}
-                    className="rounded-2xl bg-[var(--surface)] py-3.5 text-base font-extrabold shadow-sm border border-[var(--border)] lg:py-4"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[var(--surface)] py-3.5 text-base font-extrabold shadow-sm border border-[var(--border)] lg:py-4"
                     aria-label="Add expense"
                   >
-                    + Expense
+                    <Plus className="h-4 w-4" /> Expense
                   </button>
                   <button
                     onClick={() => {
@@ -375,12 +634,12 @@ export function App() {
                       setShowRideForm(false);
                       setShowExpForm(false);
                     }}
-                    className={`rounded-2xl py-3.5 text-base font-extrabold shadow-sm border lg:py-4 ${
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-2xl py-3.5 text-base font-extrabold shadow-sm border lg:py-4 ${
                       showChecker ? "border-[var(--accent)] bg-lime-50 text-[var(--accent-strong)] dark:bg-lime-950" : "border-[var(--border)] bg-[var(--surface)]"
                     }`}
                     aria-label="Quick ride check"
                   >
-                    🔍 Check
+                    <Search className="h-4 w-4" /> Check
                   </button>
                 </div>
               </div>
@@ -393,6 +652,7 @@ export function App() {
                 onSaved={() => {
                   setShowChecker(false);
                   invalidate();
+                  showToast("Ride saved");
                 }}
               />
             )}
@@ -406,23 +666,28 @@ export function App() {
                   setEditingRide(null);
                 }}
                 onSaved={() => {
+                  const wasEdit = Boolean(editingRide);
                   setShowRideForm(false);
                   setEditingRide(null);
                   invalidate();
+                  showToast(wasEdit ? "Ride updated" : "Ride saved");
                 }}
               />
             )}
             {showExpForm && (
               <ExpenseForm
+                settings={s}
                 editing={editingExp}
                 onClose={() => {
                   setShowExpForm(false);
                   setEditingExp(null);
                 }}
                 onSaved={() => {
+                  const wasEdit = Boolean(editingExp);
                   setShowExpForm(false);
                   setEditingExp(null);
                   invalidate();
+                  showToast(wasEdit ? "Expense updated" : "Expense saved");
                 }}
               />
             )}
@@ -433,9 +698,9 @@ export function App() {
                 <h2 className="mt-6 text-lg font-extrabold lg:mt-0">Today's Rides</h2>
                 {todayRides.length === 0 && !showRideForm && (
                   <div className="mt-2 rounded-2xl bg-[var(--surface)] p-5 text-center shadow-sm">
-                    <p className="text-4xl" aria-hidden>
-                      🏍️
-                    </p>
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface2)] text-[var(--dim)]">
+                      <Bike className="h-6 w-6" />
+                    </div>
                     <p className="mt-2 font-bold">No rides added today</p>
                     <p className="text-sm text-[var(--dim)]">
                       Tap <b>+ Ride</b> after your first trip — enter fare, km, and time to see your real profit.
@@ -521,28 +786,39 @@ export function App() {
           </Suspense>
         )}
 
-        {tab === "settings" && <SettingsTab settings={s} totalKm={allKm} onSaved={invalidate} />}
+        {tab === "settings" && (
+          <SettingsTab
+            settings={s}
+            totalKm={allKm}
+            actualAvgInfo={actualAvgInfo}
+            onSaved={() => {
+              invalidate();
+              showToast("Settings saved");
+            }}
+          />
+        )}
       </div>
 
       {/* Mobile Bottom nav */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)] pb-safe lg:hidden" aria-label="Main">
         <div className="mx-auto grid max-w-2xl grid-cols-4">
-          {navItems.map((t) => (
-            <button
-              key={t.k}
-              onClick={() => setTab(t.k)}
-              aria-label={t.l}
-              aria-current={tab === t.k ? "page" : undefined}
-              className={`flex flex-col items-center py-2.5 text-xs font-bold ${
-                tab === t.k ? "text-[var(--accent-strong)]" : "text-[var(--dim)]"
-              }`}
-            >
-              <span className="text-xl" aria-hidden>
-                {t.i}
-              </span>
-              {t.l}
-            </button>
-          ))}
+          {navItems.map((t) => {
+            const Icon = t.Icon;
+            return (
+              <button
+                key={t.k}
+                onClick={() => setTab(t.k)}
+                aria-label={t.l}
+                aria-current={tab === t.k ? "page" : undefined}
+                className={`flex flex-col items-center py-2.5 text-xs font-bold ${
+                  tab === t.k ? "text-[var(--accent-strong)]" : "text-[var(--dim)]"
+                }`}
+              >
+                <Icon className="mb-0.5 h-5 w-5" />
+                {t.l}
+              </button>
+            );
+          })}
         </div>
       </nav>
     </div>
@@ -587,9 +863,11 @@ function QuickChecker({
   return (
     <section className="mt-4 rounded-3xl border-2 border-[var(--accent)] bg-[var(--surface)] p-4 shadow" aria-label="Quick ride checker">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-extrabold">🔍 Ride Check — Should I accept?</h3>
-        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] px-3 py-1.5 font-bold" aria-label="Close checker">
-          ✕
+        <h3 className="flex items-center gap-2 text-lg font-extrabold">
+          <Search className="h-5 w-5 text-[var(--accent)]" /> Ride Check — Should I accept?
+        </h3>
+        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] p-2 font-bold" aria-label="Close checker">
+          <X className="h-4 w-4" />
         </button>
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2.5">
@@ -636,9 +914,10 @@ function ExpenseRow({ e, onEdit, onDelete }: { e: Expense; onEdit: () => void; o
       <div className="min-w-0 flex-1">
         <p className="font-bold">
           {e.category}
+          {e.litres && e.litres > 0 ? <span className="ml-1.5 text-xs font-semibold text-[var(--dim)]">({e.litres} L)</span> : null}
           {isTempId(e.id) && (
-            <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-              ⏳ Pending
+            <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+              <Clock className="h-3 w-3" /> Pending
             </span>
           )}
         </p>
@@ -651,15 +930,15 @@ function ExpenseRow({ e, onEdit, onDelete }: { e: Expense; onEdit: () => void; o
         <p className="tnum font-extrabold text-[var(--loss)]">−{fmt(e.amount)}</p>
         {!confirming ? (
           <>
-            <button onClick={onEdit} className="rounded-lg bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-bold" aria-label={`Edit expense ${e.id}`}>
-              Edit
+            <button onClick={onEdit} className="rounded-lg bg-[var(--surface2)] p-2 text-xs font-bold" aria-label={`Edit expense ${e.id}`}>
+              <Pencil className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={() => setConfirming(true)}
-              className="rounded-lg bg-[var(--surface2)] px-2.5 py-1.5 text-sm font-bold text-[var(--loss)]"
+              className="rounded-lg bg-[var(--surface2)] p-2 text-sm font-bold text-[var(--loss)]"
               aria-label={`Delete expense ${e.id}`}
             >
-              ✕
+              <Trash2 className="h-3.5 w-3.5" />
             </button>
           </>
         ) : (
@@ -734,6 +1013,25 @@ function RideForm({
   const [mins, setMins] = useState(editing ? String(editing.duration_min) : "");
   const [note, setNote] = useState(editing?.note ?? "");
   const [err, setErr] = useState("");
+  const [quickFares, setQuickFares] = useState<number[]>(loadQuickFares);
+  const [addingChip, setAddingChip] = useState(false);
+  const [newChipVal, setNewChipVal] = useState("");
+
+  const addCustomChip = () => {
+    const num = Math.round(Number(newChipVal));
+    if (num >= 10 && num <= 100000 && !quickFares.includes(num)) {
+      const updated = [...quickFares, num].sort((a, b) => a - b);
+      setQuickFares(updated);
+      try {
+        localStorage.setItem(CUSTOM_FARES_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      setFare(String(num));
+    }
+    setNewChipVal("");
+    setAddingChip(false);
+  };
 
   const preview = useMemo(() => {
     const f = Number(fare);
@@ -776,10 +1074,53 @@ function RideForm({
     <form onSubmit={submit} className="mt-4 rounded-3xl border-2 border-[var(--accent)] bg-[var(--surface)] p-4 shadow" aria-label={editing ? "Edit ride form" : "New ride form"}>
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-extrabold">{editing ? "Edit Ride" : "New Ride"}</h3>
-        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] px-3 py-1.5 font-bold" aria-label="Close form">
-          ✕
+        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] p-2 font-bold" aria-label="Close form">
+          <X className="h-4 w-4" />
         </button>
       </div>
+
+      {/* Quick Fare Chips + Custom Add */}
+      <div className="mt-3">
+        <p className={labelCls}>Quick Fare</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {quickFares.map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFare(String(f))}
+              className={`tnum rounded-full px-3 py-1.5 text-xs font-extrabold transition-colors ${
+                Number(fare) === f ? "bg-[var(--accent)] text-white" : "bg-[var(--surface2)] text-[var(--text)]"
+              }`}
+            >
+              Rs {f}
+            </button>
+          ))}
+          {!addingChip ? (
+            <button
+              type="button"
+              onClick={() => setAddingChip(true)}
+              className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--border)] px-3 py-1.5 text-xs font-bold text-[var(--dim)]"
+            >
+              <Plus className="h-3 w-3" /> Custom
+            </button>
+          ) : (
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                inputMode="numeric"
+                value={newChipVal}
+                onChange={(e) => setNewChipVal(e.target.value)}
+                placeholder="e.g. 350"
+                className="w-24 rounded-full border border-[var(--accent)] bg-[var(--surface)] px-2.5 py-1 text-xs font-bold outline-none tnum"
+              />
+              <button type="button" onClick={addCustomChip} className="rounded-full bg-[var(--accent)] px-2.5 py-1 text-xs font-extrabold text-white">
+                Add
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div>
           <label className={labelCls} htmlFor="rf-date">Date</label>
@@ -829,15 +1170,35 @@ function RideForm({
   );
 }
 
-function ExpenseForm({ editing, onClose, onSaved }: { editing: Expense | null; onClose: () => void; onSaved: () => void }) {
+function ExpenseForm({
+  settings,
+  editing,
+  onClose,
+  onSaved,
+}: {
+  settings: Settings;
+  editing: Expense | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [date, setDate] = useState(editing?.expense_date ?? todayStr());
   const [cat, setCat] = useState(editing?.category ?? CATEGORIES[0]!);
   const [amount, setAmount] = useState(editing ? String(editing.amount) : "");
+  const [litres, setLitres] = useState(editing?.litres ? String(editing.litres) : "");
   const [note, setNote] = useState(editing?.note ?? "");
   const [err, setErr] = useState("");
+  const isFuel = cat.toLowerCase().includes("petrol");
+
   const mut = useMutation({
     mutationFn: async () => {
-      const payload = { expense_date: date, category: cat, amount: Number(amount), note: note.trim() };
+      const parsedLitres = isFuel
+        ? Number(litres) > 0
+          ? Number(litres)
+          : settings.petrol_price > 0
+            ? Number((Number(amount) / settings.petrol_price).toFixed(2))
+            : 0
+        : 0;
+      const payload = { expense_date: date, category: cat, amount: Number(amount), litres: parsedLitres, note: note.trim() };
       return editing ? await offlineApi.updateExpense({ id: editing.id, ...payload }) : await offlineApi.addExpense(payload);
     },
     onSuccess: onSaved,
@@ -856,8 +1217,8 @@ function ExpenseForm({ editing, onClose, onSaved }: { editing: Expense | null; o
     <form onSubmit={submit} className="mt-4 rounded-3xl border-2 border-[var(--amber)] bg-[var(--surface)] p-4 shadow" aria-label="Expense form">
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-extrabold">{editing ? "Edit Expense" : "Add Expense"}</h3>
-        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] px-3 py-1.5 font-bold" aria-label="Close expense form">
-          ✕
+        <button type="button" onClick={onClose} className="rounded-lg bg-[var(--surface2)] p-2 font-bold" aria-label="Close expense form">
+          <X className="h-4 w-4" />
         </button>
       </div>
       <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Expense category">
@@ -883,6 +1244,23 @@ function ExpenseForm({ editing, onClose, onSaved }: { editing: Expense | null; o
           <input min={1} max={500000} step={1} required id="ef-amt" type="number" inputMode="numeric" className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="500" aria-label="Expense amount" />
         </div>
       </div>
+      {isFuel && (
+        <div className="mt-3">
+          <label className={labelCls} htmlFor="ef-litres">Litres (optional — auto-calc if empty)</label>
+          <input
+            id="ef-litres"
+            type="number"
+            step="any"
+            min={0}
+            max={500}
+            inputMode="decimal"
+            className={inputCls}
+            value={litres}
+            onChange={(e) => setLitres(e.target.value)}
+            placeholder={amount && settings.petrol_price > 0 ? `~${(Number(amount) / settings.petrol_price).toFixed(2)} L` : "e.g. 1.5"}
+          />
+        </div>
+      )}
       <div className="mt-3">
         <label className={labelCls} htmlFor="ef-note">Note</label>
         <input id="ef-note" type="text" className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} aria-label="Expense note" />
@@ -972,9 +1350,9 @@ function HistoryTab({
           {groups.length > 0 && (
             <button
               onClick={exportCsv}
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-extrabold shadow-sm lg:hidden"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-extrabold shadow-sm lg:hidden"
             >
-              ⬇ CSV
+              <Download className="h-3.5 w-3.5" /> CSV
             </button>
           )}
         </div>
@@ -1004,9 +1382,9 @@ function HistoryTab({
           {groups.length > 0 && (
             <button
               onClick={exportCsv}
-              className="hidden lg:inline-flex items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-xs font-extrabold shadow-sm shrink-0"
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-xs font-extrabold shadow-sm shrink-0"
             >
-              ⬇ Export CSV
+              <Download className="h-3.5 w-3.5" /> Export CSV
             </button>
           )}
         </div>
@@ -1014,9 +1392,9 @@ function HistoryTab({
 
       {groups.length === 0 && (
         <div className="mt-4 rounded-2xl bg-[var(--surface)] p-6 text-center shadow-sm">
-          <p className="text-4xl" aria-hidden>
-            📋
-          </p>
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface2)] text-[var(--dim)]">
+            <ClipboardList className="h-6 w-6" />
+          </div>
           <p className="mt-2 font-bold">No records yet</p>
           <p className="text-sm text-[var(--dim)]">Add your first ride on the Home tab and your daily history will appear here.</p>
         </div>
@@ -1049,7 +1427,17 @@ function HistoryTab({
   );
 }
 
-function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; totalKm: number; onSaved: () => void }) {
+function SettingsTab({
+  settings,
+  totalKm,
+  actualAvgInfo,
+  onSaved,
+}: {
+  settings: Settings;
+  totalKm: number;
+  actualAvgInfo: { avg: number; litres: number; km: number } | null;
+  onSaved: () => void;
+}) {
   const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme());
   const [petrol, setPetrol] = useState(String(settings.petrol_price));
   const [avg, setAvg] = useState(String(settings.bike_avg));
@@ -1057,6 +1445,7 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
   const [target, setTarget] = useState(String(settings.monthly_target));
   const [oilKm, setOilKm] = useState(String(settings.oil_change_km ?? 1000));
   const [lastOilKm, setLastOilKm] = useState(String(settings.last_oil_change_km ?? 0));
+  const [walletBal, setWalletBal] = useState(String(settings.wallet_balance ?? 0));
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
@@ -1067,18 +1456,22 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
     setTarget(String(settings.monthly_target));
     setOilKm(String(settings.oil_change_km ?? 1000));
     setLastOilKm(String(settings.last_oil_change_km ?? 0));
+    setWalletBal(String(settings.wallet_balance ?? 0));
   }, [settings]);
 
   const fuelPerKm = Number(avg) > 0 ? Number(petrol) / Number(avg) : 0;
   const mut = useMutation({
-    mutationFn: async (overrideLastOil?: number) =>
+    mutationFn: async (opts?: { overrideLastOil?: number; overrideAvg?: number }) =>
       await offlineApi.updateSettings({
         petrol_price: Number(petrol),
-        bike_avg: Number(avg),
+        bike_avg: opts?.overrideAvg ?? Number(avg),
         commission_pct: Number(comm),
         monthly_target: Number(target),
         oil_change_km: Number(oilKm) || 1000,
-        last_oil_change_km: overrideLastOil ?? (Number(lastOilKm) || 0),
+        last_oil_change_km: opts?.overrideLastOil ?? (Number(lastOilKm) || 0),
+        wallet_balance: Number(walletBal) || 0,
+        wallet_updated_at:
+          Number(walletBal) !== (settings.wallet_balance ?? 0) ? Date.now() : settings.wallet_updated_at ?? 0,
       }),
     onSuccess: () => {
       setMsg("Settings saved — all calculations updated with new rates.");
@@ -1119,28 +1512,32 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
             <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Theme mode">
               {(
                 [
-                  { k: "light", l: "☀️ Light" },
-                  { k: "dark", l: "🌙 Dark" },
-                  { k: "auto", l: "📱 Auto" },
+                  { k: "light", l: "Light", Icon: Sun },
+                  { k: "dark", l: "Dark", Icon: Moon },
+                  { k: "auto", l: "Auto", Icon: Smartphone },
                 ] as const
-              ).map((t) => (
-                <button
-                  key={t.k}
-                  type="button"
-                  onClick={() => {
-                    setTheme(t.k);
-                    setThemeMode(t.k);
-                  }}
-                  aria-pressed={theme === t.k}
-                  className={`rounded-2xl py-2.5 text-sm font-extrabold transition-colors ${
-                    theme === t.k
-                      ? "bg-[var(--accent)] text-white shadow-sm"
-                      : "border border-[var(--border)] bg-[var(--surface2)] text-[var(--text)]"
-                  }`}
-                >
-                  {t.l}
-                </button>
-              ))}
+              ).map((t) => {
+                const Icon = t.Icon;
+                return (
+                  <button
+                    key={t.k}
+                    type="button"
+                    onClick={() => {
+                      setTheme(t.k);
+                      setThemeMode(t.k);
+                    }}
+                    aria-pressed={theme === t.k}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-sm font-extrabold transition-colors ${
+                      theme === t.k
+                        ? "bg-[var(--accent)] text-white shadow-sm"
+                        : "border border-[var(--border)] bg-[var(--surface2)] text-[var(--text)]"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {t.l}
+                  </button>
+                );
+              })}
             </div>
           </section>
 
@@ -1161,58 +1558,82 @@ function SettingsTab({ settings, totalKm, onSaved }: { settings: Settings; total
         </div>
 
         <form onSubmit={submit} className="mt-4 space-y-3 rounded-3xl bg-[var(--surface)] p-4 shadow-sm lg:col-span-7 lg:order-1 lg:mt-0 lg:p-6" aria-label="Settings form">
-        <div>
-          <label className={labelCls} htmlFor="st-petrol">Petrol Price (Rs / litre)</label>
-          <input min={50} max={2000} step={1} required id="st-petrol" type="number" inputMode="numeric" className={inputCls} value={petrol} onChange={(e) => setPetrol(e.target.value)} aria-label="Petrol price per litre" />
-        </div>
-        <div>
-          <label className={labelCls} htmlFor="st-avg">Bike Average (km / litre)</label>
-          <input min={5} max={150} step="any" required id="st-avg" type="number" inputMode="decimal" className={inputCls} value={avg} onChange={(e) => setAvg(e.target.value)} aria-label="Bike average km per litre" />
-        </div>
-        <div>
-          <label className={labelCls} htmlFor="st-comm">inDrive Deduction — Commission + GST (%)</label>
-          <input min={0} max={50} step="any" required id="st-comm" type="number" inputMode="decimal" className={inputCls} value={comm} onChange={(e) => setComm(e.target.value)} aria-label="Commission percent" />
-        </div>
-        <div>
-          <label className={labelCls} htmlFor="st-target">Monthly Target (Rs)</label>
-          <input min={0} max={10000000} step={1} required id="st-target" type="number" inputMode="numeric" className={inputCls} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Monthly target in rupees" />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className={labelCls} htmlFor="st-oil">Oil Change Interval (km)</label>
-            <input min={200} max={20000} step={50} required id="st-oil" type="number" inputMode="numeric" className={inputCls} value={oilKm} onChange={(e) => setOilKm(e.target.value)} />
+            <label className={labelCls} htmlFor="st-petrol">Petrol Price (Rs / litre)</label>
+            <input min={50} max={2000} step={1} required id="st-petrol" type="number" inputMode="numeric" className={inputCls} value={petrol} onChange={(e) => setPetrol(e.target.value)} aria-label="Petrol price per litre" />
           </div>
           <div>
-            <label className={labelCls} htmlFor="st-lastoil">Last Oil Change (km)</label>
-            <input min={0} max={1000000} step="any" id="st-lastoil" type="number" inputMode="decimal" className={inputCls} value={lastOilKm} onChange={(e) => setLastOilKm(e.target.value)} />
+            <label className={labelCls} htmlFor="st-avg">Bike Average (km / litre)</label>
+            <input min={5} max={150} step="any" required id="st-avg" type="number" inputMode="decimal" className={inputCls} value={avg} onChange={(e) => setAvg(e.target.value)} aria-label="Bike average km per litre" />
+            {actualAvgInfo && (
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-[var(--surface2)] px-3 py-2 text-xs">
+                <span className="flex items-center gap-1.5 font-semibold text-[var(--dim)]">
+                  <Fuel className="h-3.5 w-3.5" />
+                  Calculated: <b className="text-[var(--text)]">{actualAvgInfo.avg} km/L</b> ({actualAvgInfo.km} km / {actualAvgInfo.litres} L)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAvg(String(actualAvgInfo.avg));
+                    mut.mutate({ overrideAvg: actualAvgInfo.avg });
+                  }}
+                  className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-extrabold text-white"
+                >
+                  Use {actualAvgInfo.avg}
+                </button>
+              </div>
+            )}
           </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            const rounded = Math.round(totalKm);
-            setLastOilKm(String(rounded));
-            mut.mutate(rounded);
-          }}
-          className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface2)] py-2.5 text-sm font-bold"
-        >
-          🛢️ Just Changed Oil (Reset at {Math.round(totalKm)} km)
-        </button>
-        <p className="tnum rounded-xl bg-[var(--surface2)] p-3 text-sm font-bold">Your fuel cost: {fmt(fuelPerKm)} per km</p>
-        {msg && (
-          <p className="text-sm font-bold text-[var(--profit)]" role="status">
-            {msg}
-          </p>
-        )}
-        {err && (
-          <p className="text-sm font-bold text-[var(--loss)]" role="alert">
-            {err}
-          </p>
-        )}
-        <button type="submit" disabled={mut.isPending} className="w-full rounded-2xl bg-[var(--accent)] py-3.5 text-lg font-extrabold text-white disabled:opacity-50">
-          {mut.isPending ? "Saving…" : "Save Settings"}
-        </button>
-      </form>
+          <div>
+            <label className={labelCls} htmlFor="st-comm">inDrive Deduction — Commission + GST (%)</label>
+            <input min={0} max={50} step="any" required id="st-comm" type="number" inputMode="decimal" className={inputCls} value={comm} onChange={(e) => setComm(e.target.value)} aria-label="Commission percent" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls} htmlFor="st-target">Monthly Target (Rs)</label>
+              <input min={0} max={10000000} step={1} required id="st-target" type="number" inputMode="numeric" className={inputCls} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Monthly target in rupees" />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="st-wallet">inDrive Wallet (Rs)</label>
+              <input min={-100000} max={10000000} step={1} id="st-wallet" type="number" inputMode="numeric" className={inputCls} value={walletBal} onChange={(e) => setWalletBal(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls} htmlFor="st-oil">Oil Change Interval (km)</label>
+              <input min={200} max={20000} step={50} required id="st-oil" type="number" inputMode="numeric" className={inputCls} value={oilKm} onChange={(e) => setOilKm(e.target.value)} />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="st-lastoil">Last Oil Change (km)</label>
+              <input min={0} max={1000000} step="any" id="st-lastoil" type="number" inputMode="decimal" className={inputCls} value={lastOilKm} onChange={(e) => setLastOilKm(e.target.value)} />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const rounded = Math.round(totalKm);
+              setLastOilKm(String(rounded));
+              mut.mutate({ overrideLastOil: rounded });
+            }}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] py-2.5 text-sm font-bold"
+          >
+            <Wrench className="h-4 w-4" /> Just Changed Oil (Reset at {Math.round(totalKm)} km)
+          </button>
+          <p className="tnum rounded-xl bg-[var(--surface2)] p-3 text-sm font-bold">Your fuel cost: {fmt(fuelPerKm)} per km</p>
+          {msg && (
+            <p className="text-sm font-bold text-[var(--profit)]" role="status">
+              {msg}
+            </p>
+          )}
+          {err && (
+            <p className="text-sm font-bold text-[var(--loss)]" role="alert">
+              {err}
+            </p>
+          )}
+          <button type="submit" disabled={mut.isPending} className="w-full rounded-2xl bg-[var(--accent)] py-3.5 text-lg font-extrabold text-white disabled:opacity-50">
+            {mut.isPending ? "Saving…" : "Save Settings"}
+          </button>
+        </form>
       </div>
       <section className="mt-4 rounded-3xl bg-[var(--surface)] p-4 shadow-sm lg:hidden">
         <h3 className="font-extrabold">How is profit calculated?</h3>

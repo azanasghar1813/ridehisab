@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#101613" />
+    <meta name="theme-color" content="#D9B88F" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -12,9 +12,41 @@
     <link rel="icon" type="image/webp" href="/icon.webp" />
     <link rel="apple-touch-icon" href="/icon.webp" />
     <title>RideHisab</title>
+    <style>
+      @keyframes rh-spin {
+        to { transform: rotate(360deg); }
+      }
+      .rh-boot {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #ffffff;
+        gap: 20px;
+      }
+      .rh-boot img {
+        width: 128px;
+        height: 128px;
+        object-fit: contain;
+      }
+      .rh-spinner {
+        width: 30px;
+        height: 30px;
+        border: 3px solid #e5e7eb;
+        border-top-color: #65a30d;
+        border-radius: 50%;
+        animation: rh-spin 0.75s linear infinite;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="rh-boot" aria-label="Loading RideHisab">
+        <img src="/icon.webp" alt="RideHisab" />
+        <div class="rh-spinner" role="status" aria-label="Loading"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

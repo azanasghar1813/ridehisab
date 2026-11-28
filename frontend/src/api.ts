@@ -6,6 +6,7 @@ export interface Ride {
   pickup_km: number;
   duration_min: number;
   note: string;
+  created_at?: number;
 }
 
 export interface Expense {
@@ -13,7 +14,15 @@ export interface Expense {
   expense_date: string;
   category: string;
   amount: number;
+  litres?: number;
   note: string;
+}
+
+export interface Shift {
+  id: string;
+  shift_date: string;
+  start_at: number;
+  end_at: number;
 }
 
 export interface Settings {
@@ -23,11 +32,14 @@ export interface Settings {
   monthly_target: number;
   oil_change_km: number;
   last_oil_change_km: number;
+  wallet_balance: number;
+  wallet_updated_at: number;
 }
 
 export interface GetAllResponse {
   rides: Ride[];
   expenses: Expense[];
+  shifts: Shift[];
   settings: Settings;
 }
 
@@ -46,11 +58,13 @@ async function callAction<TReq, TRes>(name: string, args: TReq): Promise<TRes> {
 
 export const api = {
   getAll: (args: Record<string, never> = {}) => callAction<Record<string, never>, GetAllResponse>("getAll", args),
-  addRide: (args: Omit<Ride, "id">) => callAction<Omit<Ride, "id">, { id: string }>("addRide", args),
-  updateRide: (args: Ride) => callAction<Ride, { ok: true }>("updateRide", args),
+  addRide: (args: Omit<Ride, "id" | "created_at">) => callAction<Omit<Ride, "id" | "created_at">, { id: string }>("addRide", args),
+  updateRide: (args: Omit<Ride, "created_at">) => callAction<Omit<Ride, "created_at">, { ok: true }>("updateRide", args),
   deleteRide: (args: { id: string }) => callAction<{ id: string }, { ok: true }>("deleteRide", args),
   addExpense: (args: Omit<Expense, "id">) => callAction<Omit<Expense, "id">, { id: string }>("addExpense", args),
   updateExpense: (args: Expense) => callAction<Expense, { ok: true }>("updateExpense", args),
   deleteExpense: (args: { id: string }) => callAction<{ id: string }, { ok: true }>("deleteExpense", args),
+  addShift: (args: Omit<Shift, "id">) => callAction<Omit<Shift, "id">, { id: string }>("addShift", args),
+  deleteShift: (args: { id: string }) => callAction<{ id: string }, { ok: true }>("deleteShift", args),
   updateSettings: (args: Settings) => callAction<Settings, { ok: true }>("updateSettings", args),
 };
