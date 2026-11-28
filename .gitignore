@@ -1,9 +1,29 @@
+# Dependencies
 node_modules/
+
+# Build outputs
 dist/
+frontend/dist/
+backend/dist/
 *.tsbuildinfo
+
+# Environment variables (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Logs & caches
+*.log
+npm-debug.log*
+.vite/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Local database files (if any)
+backend/data/
 *.db
 *.db-wal
 *.db-shm
-.env
-.env.local
-backend/data/
