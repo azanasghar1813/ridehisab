@@ -8,6 +8,38 @@ const AnalysisTab = lazy(() => import("./components/AnalysisTab").then((m) => ({
 
 type Data = GetAllResponse;
 
+const CACHE_KEY = "ridehisab_cache_v1";
+const DEFAULT_DATA: Data = {
+  rides: [],
+  expenses: [],
+  settings: {
+    petrol_price: 314,
+    bike_avg: 50,
+    commission_pct: 12,
+    monthly_target: 45000,
+    oil_change_km: 1000,
+    last_oil_change_km: 0,
+  },
+};
+
+function readCachedData(): Data {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return DEFAULT_DATA;
+    const parsed = JSON.parse(raw) as Partial<Data>;
+    if (!parsed || !Array.isArray(parsed.rides) || !Array.isArray(parsed.expenses) || !parsed.settings) {
+      return DEFAULT_DATA;
+    }
+    return {
+      rides: parsed.rides,
+      expenses: parsed.expenses,
+      settings: { ...DEFAULT_DATA.settings, ...parsed.settings },
+    };
+  } catch {
+    return DEFAULT_DATA;
+  }
+}
+
 const CATEGORIES = ["Petrol (extra)", "Oil Change", "Maintenance", "Mobile Load", "Khana / Chai", "Doosra"];
 
 const inputCls =
@@ -23,34 +55,26 @@ export function App() {
   const [editingRide, setEditingRide] = useState<Ride | null>(null);
   const [editingExp, setEditingExp] = useState<Expense | null>(null);
 
-  const q = useQuery({ queryKey: ["all"], queryFn: () => api.getAll({}) });
+  const q = useQuery({
+    queryKey: ["all"],
+    queryFn: async () => {
+      const res = await api.getAll({});
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(res));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return res;
+    },
+    initialData: readCachedData,
+    initialDataUpdatedAt: 0,
+  });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["all"] });
   const delRide = useMutation({ mutationFn: async (id: string) => await api.deleteRide({ id }), onSuccess: invalidate });
   const delExp = useMutation({ mutationFn: async (id: string) => await api.deleteExpense({ id }), onSuccess: invalidate });
 
-  if (q.isPending) {
-    return (
-      <div className="min-h-screen bg-[var(--bg)] grid place-items-center">
-        <p className="font-bold text-[var(--dim)]">Hisab load ho raha hai…</p>
-      </div>
-    );
-  }
-  if (q.error || !q.data) {
-    return (
-      <div className="min-h-screen bg-[var(--bg)] grid place-items-center p-6 text-center">
-        <div>
-          <p className="font-bold text-[var(--text)]">Data nahi mila</p>
-          {q.error instanceof Error && <p className="mt-1 text-xs text-[var(--dim)]">{q.error.message}</p>}
-          <button onClick={() => q.refetch()} className="mt-3 rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white">
-            Dobara Koshish
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const data = q.data;
+  const data = q.data ?? DEFAULT_DATA;
   const s = data.settings;
   const today = todayStr();
   const mk = monthKey(today);

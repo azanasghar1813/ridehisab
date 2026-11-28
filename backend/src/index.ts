@@ -50,8 +50,16 @@ app.post("/api/actions/:action", async (c) => {
 // Serve built frontend in production when frontend/dist exists
 const frontendDist = path.resolve(__dirname, "../../frontend/dist");
 if (fs.existsSync(frontendDist)) {
+  app.use("/*", async (c, next) => {
+    await next();
+    const p = c.req.path;
+    if (p === "/" || p === "/index.html" || p === "/sw.js" || p === "/manifest.webmanifest") {
+      c.header("Cache-Control", "no-store, no-cache, must-revalidate");
+    }
+  });
   app.use("/*", serveStatic({ root: path.relative(process.cwd(), frontendDist) }));
   app.get("*", (c) => {
+    c.header("Cache-Control", "no-store, no-cache, must-revalidate");
     const html = fs.readFileSync(path.join(frontendDist, "index.html"), "utf-8");
     return c.html(html);
   });
